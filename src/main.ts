@@ -1237,7 +1237,7 @@ function saveScoreboard(sb: Scoreboard): void {
 function topScoreFor(modeKind: 1 | 2): number {
   const sb = loadScoreboard();
   const list = modeKind === 1 ? sb.p1 : sb.p2;
-  return list.length === 0 ? 0 : list[0].score;
+  return list.reduce((best, entry) => Math.max(best, entry.score), 0);
 }
 
 // --- End-of-game / score entry ------------------------------------------
