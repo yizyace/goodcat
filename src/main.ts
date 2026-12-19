@@ -381,6 +381,7 @@ window.addEventListener("keydown", (e) => {
   // First keypress unlocks audio and starts the looping theme song.
   ensureThemeMusic();
   const k = e.key.toLowerCase();
+  if (k === "m" && !e.repeat && themeMusic) themeMusic.muted = !themeMusic.muted;
   if (!keys.has(k)) justPressed.add(k);
   keys.add(k);
   if (GAME_KEYS.has(k)) e.preventDefault();
