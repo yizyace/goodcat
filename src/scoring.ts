@@ -8,7 +8,7 @@ const BOSS_DECAY_PER_SEC = KITTEN_DECAY_PER_SEC * BOSS_POINTS_MULTIPLIER;
 const BOSS_MIN_POINTS = KITTEN_MIN_POINTS * BOSS_POINTS_MULTIPLIER;
 
 export function pointsForKitten(k: { spawnTime: number }, now: number): number {
-  const elapsedSec = (now - k.spawnTime) / 1000;
+  const elapsedSec = Math.max(0, now - k.spawnTime) / 1000;
   const raw = KITTEN_BASE_POINTS - elapsedSec * KITTEN_DECAY_PER_SEC;
   return Math.max(KITTEN_MIN_POINTS, Math.round(raw));
 }
