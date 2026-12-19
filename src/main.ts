@@ -1165,6 +1165,7 @@ function updatePlaying(): void {
 }
 
 function emitRescueBurst(x: number, y: number): void {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   for (let i = 0; i < 10; i++) {
     const angle = (Math.PI * 2 * i) / 10 + Math.random() * 0.4;
     const speed = 1 + Math.random() * 1.2;
