@@ -825,6 +825,11 @@ function updateIntermission(): void {
 function updateScoreEntry(): void {
   if (!scoreEntry) return;
   if (!scoreEntry.submitted) {
+    const step = consumeJust("pageup") ? -5 : consumeJust("pagedown") ? 5 : 0;
+    if (step) {
+      const i = scoreEntry.cursorPos;
+      scoreEntry.letters[i] = rotateLetter(scoreEntry.letters[i], step);
+    }
     if (consumeJust("arrowup") || consumeJust("w")) {
       scoreEntry.letters[scoreEntry.cursorPos] =
         rotateLetter(scoreEntry.letters[scoreEntry.cursorPos], -1);
