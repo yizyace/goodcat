@@ -378,6 +378,7 @@ const GAME_KEYS = new Set([
   "enter", " ", "1", "2", "escape",
 ]);
 window.addEventListener("keydown", (e) => {
+  if (!GAME_KEYS.has(e.key.toLowerCase())) return;
   // First keypress unlocks audio and starts the looping theme song.
   ensureThemeMusic();
   const k = e.key.toLowerCase();
