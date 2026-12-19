@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "node --test tests/scoring.browser.mjs"
+    "test": "node --test tests/scoring.test.mjs",
+    "test:browser": "node --test tests/scoring.browser.mjs"
   },
   "devDependencies": {
     "playwright": "1.66.1",
