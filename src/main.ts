@@ -825,6 +825,11 @@ function updateIntermission(): void {
 function updateScoreEntry(): void {
   if (!scoreEntry) return;
   if (!scoreEntry.submitted) {
+    if (consumeJust("escape")) {
+      scoreEntry = null;
+      state = "mode-select";
+      return;
+    }
     if (consumeJust("arrowup") || consumeJust("w")) {
       scoreEntry.letters[scoreEntry.cursorPos] =
         rotateLetter(scoreEntry.letters[scoreEntry.cursorPos], -1);
