@@ -1,0 +1,5 @@
+{
+  "case": 20,
+  "scenario": "reject-request",
+  "label": "Declined request"
+}
