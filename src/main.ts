@@ -1,6 +1,8 @@
 // Super Kitties — Kitty Rescue
 // 1- or 2-player canvas game. Pick a hero, chase the wandering kittens, save them all.
 
+import { pointsForKitten, pointsForBoss } from "./scoring";
+
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
 const scoreEl = document.getElementById("score")!;
@@ -232,15 +234,6 @@ const BOSS_HITS_TO_CATCH = 3;
 
 // Total levels per game (alternating day/night).
 const MAX_LEVELS = 7;
-
-// Scoring — generous numbers so end-of-game totals feel meaningful.
-const KITTEN_BASE_POINTS = 5_000;
-const KITTEN_DECAY_PER_SEC = 200;
-const KITTEN_MIN_POINTS = 500;
-const BOSS_POINTS_MULTIPLIER = 3;
-const BOSS_BASE_POINTS = KITTEN_BASE_POINTS * BOSS_POINTS_MULTIPLIER;
-const BOSS_DECAY_PER_SEC = KITTEN_DECAY_PER_SEC * BOSS_POINTS_MULTIPLIER;
-const BOSS_MIN_POINTS = KITTEN_MIN_POINTS * BOSS_POINTS_MULTIPLIER;
 
 // Intermission between levels — pause + brief banner before next level starts.
 const INTERMISSION_MS = 2500;
@@ -681,20 +674,6 @@ function heroCatchRadius(h: Hero): number {
   // visible orb instead so kittens get scooped at the edge of the ball.
   if (h.activePower?.kind === "buddy-grow") return BUDDY_CATCH_RADIUS;
   return HERO_RADIUS * heroSizeMultiplier(h);
-}
-
-function pointsForKitten(k: Kitten, now: number): number {
-  const elapsedSec = (now - k.spawnTime) / 1000;
-  const raw = KITTEN_BASE_POINTS - elapsedSec * KITTEN_DECAY_PER_SEC;
-  return Math.max(KITTEN_MIN_POINTS, Math.round(raw));
-}
-
-function pointsForBoss(b: Boss, now: number): number {
-  // Active time only — i-frames are paused for scoring.
-  const activeMs = (now - b.spawnTime) - b.totalInvulnTime;
-  const elapsedSec = Math.max(0, activeMs / 1000);
-  const raw = BOSS_BASE_POINTS - elapsedSec * BOSS_DECAY_PER_SEC;
-  return Math.max(BOSS_MIN_POINTS, Math.round(raw));
 }
 
 function awardPoints(amount: number, atX: number, atY: number): void {

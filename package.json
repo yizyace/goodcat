@@ -6,9 +6,12 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test tests/scoring.test.mjs",
+    "test:browser": "node --test tests/scoring.browser.mjs"
   },
   "devDependencies": {
+    "playwright": "1.66.1",
     "typescript": "^5.6.3",
     "vite": "^5.4.10"
   }
