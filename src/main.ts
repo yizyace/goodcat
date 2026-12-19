@@ -914,6 +914,12 @@ function updateCharSelect(): void {
 }
 
 function updatePlaying(): void {
+  if (mode === 1 && consumeJust("r")) {
+    stopBeamSound();
+    for (const p of players) endPower(p);
+    startGame();
+    return;
+  }
   if (consumeJust("escape")) {
     stopBeamSound();
     for (const p of players) endPower(p);
