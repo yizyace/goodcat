@@ -1218,8 +1218,11 @@ function loadScoreboard(): Scoreboard {
     const raw = localStorage.getItem(SCOREBOARD_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Scoreboard;
-      if (parsed && Array.isArray(parsed.p1) && Array.isArray(parsed.p2)) {
-        return parsed;
+      if (parsed) {
+        return {
+          p1: Array.isArray(parsed.p1) ? parsed.p1 : [],
+          p2: Array.isArray(parsed.p2) ? parsed.p2 : [],
+        };
       }
     }
   } catch {
