@@ -1219,7 +1219,9 @@ function loadScoreboard(): Scoreboard {
     if (raw) {
       const parsed = JSON.parse(raw) as Scoreboard;
       if (parsed && Array.isArray(parsed.p1) && Array.isArray(parsed.p2)) {
-        return parsed;
+        const valid = (e: ScoreboardEntry) => e && typeof e.name === "string" &&
+          Number.isSafeInteger(e.score) && e.score >= 0 && typeof e.date === "string";
+        return { p1: parsed.p1.filter(valid), p2: parsed.p2.filter(valid) };
       }
     }
   } catch {
