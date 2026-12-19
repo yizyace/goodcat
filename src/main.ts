@@ -871,6 +871,9 @@ function isCharTaken(idx: number): boolean {
 }
 
 function updateCharSelect(): void {
+  for (let i = 0; i < CHARACTERS.length; i++) {
+    if (consumeJust(String(i + 1)) && !isCharTaken(i)) charSelectIdx = i;
+  }
   if (consumeJust("escape")) {
     if (charSelectingPlayer === 1 && p1Char) {
       // Back to P1 pick, restoring P1's previous selection.
