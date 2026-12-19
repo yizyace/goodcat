@@ -825,6 +825,8 @@ function updateIntermission(): void {
 function updateScoreEntry(): void {
   if (!scoreEntry) return;
   if (!scoreEntry.submitted) {
+    if (consumeJust("home")) scoreEntry.cursorPos = 0;
+    if (consumeJust("end")) scoreEntry.cursorPos = 2;
     if (consumeJust("arrowup") || consumeJust("w")) {
       scoreEntry.letters[scoreEntry.cursorPos] =
         rotateLetter(scoreEntry.letters[scoreEntry.cursorPos], -1);
