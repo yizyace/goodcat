@@ -378,6 +378,8 @@ const GAME_KEYS = new Set([
   "enter", " ", "1", "2", "escape",
 ]);
 window.addEventListener("keydown", (e) => {
+  if (e.target instanceof HTMLElement &&
+      (e.target.isContentEditable || e.target.matches("input, textarea, select"))) return;
   // First keypress unlocks audio and starts the looping theme song.
   ensureThemeMusic();
   const k = e.key.toLowerCase();
