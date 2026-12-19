@@ -1250,7 +1250,7 @@ function beginScoreEntry(): void {
     letters: ["A", "A", "A"],
     cursorPos: 0,
     finalScore: score,
-    isHighScore: score > topScoreFor(mode),
+    isHighScore: score > 0 && score >= topScoreFor(mode),
     submitted: false,
   };
   // Bring the menu music back for the score-entry screen.
