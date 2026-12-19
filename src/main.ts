@@ -691,6 +691,8 @@ function awardPoints(amount: number, atX: number, atY: number): void {
 function catchKitten(k: Kitten): void {
   if (k.saved) return;
   k.saved = true;
+  const remaining = kittens.filter(kitten => !kitten.saved).length;
+  document.getElementById("title")!.textContent = remaining ? remaining + " left" : "Catch the boss!";
   const now = performance.now();
   awardPoints(pointsForKitten(k, now), k.x, k.y);
   rescueChime();
