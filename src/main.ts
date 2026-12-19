@@ -1284,6 +1284,7 @@ function submitScore(): void {
 function applyLevelMode(): void {
   // Even-numbered levels are night.
   isNight = level % 2 === 0;
+  document.title = `Kitty Rescue | Level ${level} of ${MAX_LEVELS} | ${isNight ? "Night" : "Day"}`;
   levelBannerUntil = performance.now() + 2200;
 }
 
