@@ -699,6 +699,7 @@ function catchKitten(k: Kitten): void {
 }
 
 function checkLevelComplete(): void {
+  if (lastLevelScored === level) return;
   if (kittens.length === 0) return;
   if (!kittens.every((kk) => kk.saved)) return;
   if (boss && !boss.caught) return; // boss must be caught first
