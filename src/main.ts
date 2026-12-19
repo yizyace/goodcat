@@ -446,6 +446,10 @@ const PIG_VOLUME = 0.3;
 const THEME_VOLUME = 0.25;
 
 let themeMusic: HTMLAudioElement | null = null;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) pauseThemeMusic();
+  else if (state !== "playing" && state !== "intermission") resumeThemeMusic();
+});
 function ensureThemeMusic(): void {
   if (themeMusic) return;
   const a = new Audio(themeSongUrl);
