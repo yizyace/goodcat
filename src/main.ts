@@ -1260,7 +1260,7 @@ function beginScoreEntry(): void {
 
 function rotateLetter(c: string, delta: number): string {
   const code = c.charCodeAt(0) - 65; // 'A' = 0
-  const next = (code + delta + 26) % 26;
+  const next = ((code + delta) % 26 + 26) % 26;
   return String.fromCharCode(65 + next);
 }
 
