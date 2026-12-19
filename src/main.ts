@@ -850,10 +850,10 @@ function updateScoreEntry(): void {
 }
 
 function updateModeSelect(): void {
-  if (consumeJust("arrowleft") || consumeJust("a") || consumeJust("1")) {
+  if (consumeJust("arrowleft") || consumeJust("arrowup") || consumeJust("a") || consumeJust("1")) {
     modeSelectIdx = 0;
   }
-  if (consumeJust("arrowright") || consumeJust("d") || consumeJust("2")) {
+  if (consumeJust("arrowright") || consumeJust("arrowdown") || consumeJust("d") || consumeJust("2")) {
     modeSelectIdx = 1;
   }
   if (consumeJust("enter") || consumeJust(" ")) {
