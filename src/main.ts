@@ -653,6 +653,8 @@ function startGame(): void {
   boss = makeBoss(isNight ? "burglar" : "puppy");
   // Theme song is for the menus; gameplay has its own ambient sounds.
   pauseThemeMusic();
+  document.getElementById("help")!.textContent = mode === 1
+    ? "Move with arrows · Esc to quit" : "P1: Arrows · P2: WASD · Esc to quit";
   state = "playing";
 }
 
