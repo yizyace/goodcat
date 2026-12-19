@@ -372,6 +372,10 @@ function spawnKittens(): void {
 
 const keys = new Set<string>();
 const justPressed = new Set<string>();
+window.addEventListener("blur", () => {
+  keys.clear();
+  justPressed.clear();
+});
 const GAME_KEYS = new Set([
   "arrowup", "arrowdown", "arrowleft", "arrowright",
   "w", "a", "s", "d",
