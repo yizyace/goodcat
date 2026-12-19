@@ -713,7 +713,19 @@ function checkLevelComplete(): void {
   } else {
     intermissionEndsAt = performance.now() + INTERMISSION_MS;
     state = "intermission";
-    setTimeout(advanceLevel, INTERMISSION_MS);
+    const from = level;
+    const next = () => {
+      if (state === "intermission" && level === from) advanceLevel();
+      window.removeEventListener("keydown", skip);
+    };
+    const skip = (event: KeyboardEvent) => {
+      if (event.key === "Enter" && !event.repeat) {
+        clearTimeout(timer);
+        next();
+      }
+    };
+    const timer = window.setTimeout(next, INTERMISSION_MS);
+    window.addEventListener("keydown", skip);
   }
 }
 
