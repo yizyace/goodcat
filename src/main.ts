@@ -883,6 +883,15 @@ function updateCharSelect(): void {
     }
     return;
   }
+  if (consumeJust("home")) charSelectIdx = CHARACTERS.findIndex((_, i) => !isCharTaken(i));
+  if (consumeJust("end")) {
+    for (let i = CHARACTERS.length - 1; i >= 0; i--) {
+      if (!isCharTaken(i)) {
+        charSelectIdx = i;
+        break;
+      }
+    }
+  }
   let dir = 0;
   if (consumeJust("arrowright") || consumeJust("d")) dir = 1;
   else if (consumeJust("arrowleft") || consumeJust("a")) dir = -1;
