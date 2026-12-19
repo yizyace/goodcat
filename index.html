@@ -64,6 +64,10 @@
         border-radius: 14px;
         pointer-events: none;
       }
+      #hud, #title { top: max(12px, env(safe-area-inset-top)); }
+      #hud { left: max(12px, env(safe-area-inset-left)); }
+      #title { right: max(12px, env(safe-area-inset-right)); }
+      #help { bottom: max(12px, env(safe-area-inset-bottom)); }
     </style>
   </head>
   <body>
