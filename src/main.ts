@@ -791,6 +791,9 @@ function trySpawnPowerUp(now: number): void {
     // Don't pile two orbs on top of each other in 2P mode.
     if (powerUps.some((existing) => Math.hypot(existing.x - x, existing.y - y) < 90)) continue;
     powerUps.push({ x, y, spawnTime: now });
+    const side = x < W / 2 ? "left" : "right";
+    const half = y < H / 2 ? "upper" : "lower";
+    document.getElementById("help")!.textContent = `New orb in the ${half} ${side}`;
     // Schedule the next spawn even if we're not yet at the cap, so 2P fills up faster.
     nextPowerUpSpawnTime = now + powerUpIntervalMs();
     return;
