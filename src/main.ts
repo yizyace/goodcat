@@ -13,6 +13,7 @@ import { adjustAudioVolume, readAudioVolumeLevels, writeAudioVolumeLevels, type 
 import { subscribeToMotionPreference, type MotionPreference } from "./reducedMotion";
 import { createLowFlashPreference } from "./lowFlash";
 import { createHighContrastPreference } from "./highContrast";
+import { PLAYER_MARKERS, placePlayerMarker } from "./playerMarker";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
@@ -2097,16 +2098,47 @@ function renderPlaying(): void {
   for (const fs of floatingScores) drawFloatingScore(fs);
 
   if (mode === 2) {
-    for (const p of players) {
+    players.forEach((player, index) => {
+      const marker = PLAYER_MARKERS[(index + 1) as 1 | 2];
+      const radius = 34 * heroSizeMultiplier(player);
+      const labelWidth = 22;
+      const markerSize = 20;
+      const gap = 6;
+      const placement = placePlayerMarker({
+        playerX: player.x - radius,
+        playerY: player.y - radius,
+        playerWidth: radius * 2,
+        playerHeight: radius * 2,
+        viewportWidth: W,
+        viewportHeight: H,
+        labelWidth,
+        markerSize,
+        gap,
+        margin: 10,
+      });
+      if (!placement) return;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.font = "bold 14px system-ui";
-      ctx.strokeStyle = "rgba(0,0,0,0.7)";
       ctx.lineWidth = 4;
-      ctx.strokeText(p.label, p.x, p.y - 50);
+      ctx.strokeStyle = "#111";
+      const labelX = placement.side === "right"
+        ? placement.x + labelWidth / 2
+        : placement.x + markerSize + gap + labelWidth / 2;
+      ctx.strokeText(marker.label, labelX, placement.y + placement.height / 2);
       ctx.fillStyle = "#fff";
-      ctx.fillText(p.label, p.x, p.y - 50);
-    }
+      ctx.fillText(marker.label, labelX, placement.y + placement.height / 2);
+      const shapeX = placement.side === "right" ? placement.x + labelWidth + gap : placement.x;
+      const shapeY = placement.y + (placement.height - markerSize) / 2;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = marker.outline;
+      ctx.fillStyle = marker.fill;
+      if (marker.shape === "circle") {
+        ctx.beginPath(); ctx.arc(shapeX + markerSize / 2, shapeY + markerSize / 2, markerSize / 2 - 1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      } else {
+        ctx.beginPath(); ctx.moveTo(shapeX + markerSize / 2, shapeY + 1); ctx.lineTo(shapeX + markerSize - 1, shapeY + markerSize - 1); ctx.lineTo(shapeX + 1, shapeY + markerSize - 1); ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+    });
   }
 
   // Level banner shown briefly at the start of each level.
