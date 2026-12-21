@@ -7,6 +7,7 @@ import { getSelectionMovementHint } from "./selectionMovementHint";
 import { getHeroPowerDescriptionById } from "./heroPowerDescription";
 import { chooseRandomAvailableHero } from "./randomHeroSelection";
 import { RandomHeroUndo } from "./randomHeroUndo";
+import { readPlayerCountPreference, writePlayerCountPreference } from "./playerCountPreference";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
@@ -164,7 +165,7 @@ type Particle = Vec & {
 
 let state: GameState = "mode-select";
 let mode: 1 | 2 = 1;
-let modeSelectIdx: 0 | 1 = 0;
+let modeSelectIdx: 0 | 1 = readPlayerCountPreference() === 1 ? 0 : 1;
 let guideOpen = false;
 let charSelectIdx = 0;
 let charSelectingPlayer = 0;
@@ -890,6 +891,7 @@ function updateModeSelect(): void {
   }
   if (consumeJust("enter") || consumeJust(" ")) {
     mode = modeSelectIdx === 0 ? 1 : 2;
+    writePlayerCountPreference(mode);
     state = "character-select";
     charSelectingPlayer = 0;
     charSelectIdx = 0;
