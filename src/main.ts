@@ -15,12 +15,15 @@ import { createLowFlashPreference } from "./lowFlash";
 import { createHighContrastPreference } from "./highContrast";
 import { PLAYER_MARKERS, placePlayerMarker } from "./playerMarker";
 import { computeLayout } from "./layout";
+import { readHelpPreference, writeHelpPreference, shouldToggleHelp } from "./helpPreference";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
+let gameplayHelpVisible = readHelpPreference().visible;
+const gameplayHelp = document.getElementById("help")!;
 function updateResponsiveLayout(): void {
   const narrow = innerWidth < 701;
-  const help = document.getElementById("help")!;
+  const help = gameplayHelp;
   const titleBand = document.getElementById("small-title")!;
   const statusBand = document.getElementById("small-status")!;
   const firstRowBottom = Math.ceil(Math.max(document.getElementById("hud")!.getBoundingClientRect().bottom, document.getElementById("sound-indicator")!.getBoundingClientRect().bottom));
@@ -28,13 +31,21 @@ function updateResponsiveLayout(): void {
   const titleHeight = titleBand.getBoundingClientRect().height || 16;
   const statusTop = titleTop + titleHeight + 2;
   const above = narrow ? statusTop + (statusBand.getBoundingClientRect().height || 16) + 8 : 44;
-  const helpTop = help.getBoundingClientRect().top;
+  const helpTop = help.hidden ? innerHeight - 34 : help.getBoundingClientRect().top;
   const below = Math.ceil(innerHeight - helpTop + 8);
   const r = computeLayout({ viewportWidth: innerWidth, viewportHeight: innerHeight, canvasWidth: canvas.width, canvasHeight: canvas.height, spaceAbove: above, spaceBelow: below, desktopThreshold: 700 });
   app.style.inset = `${above}px 0 ${below}px`;
   if (narrow) { document.documentElement.style.setProperty("--header-top", `${titleTop}px`); document.documentElement.style.setProperty("--status-top", `${statusTop}px`); }
   canvas.style.width = `${r.canvasCssWidth}px`;
   canvas.style.height = `${r.canvasCssHeight}px`;
+}
+gameplayHelp.hidden = false;
+function syncGameplayHelpVisibility(): void {
+  const nextHidden = state === "playing" && !pauseController.paused && !gameplayHelpVisible;
+  if (gameplayHelp.hidden !== nextHidden) {
+    gameplayHelp.hidden = nextHidden;
+    updateResponsiveLayout();
+  }
 }
 window.addEventListener("resize", updateResponsiveLayout);
 window.addEventListener("orientationchange", updateResponsiveLayout);
@@ -61,12 +72,14 @@ const pauseController = createPauseController({
     scoreEl.textContent = "0";
     resumeThemeMusic();
     state = "mode-select";
+    syncGameplayHelpVisibility();
   },
   onBlur: () => { keys.clear(); justPressed.clear(); },
   onCountdown: (digit) => { pauseCountdown = digit; },
   onChange: (paused) => {
   pauseOverlay = paused;
   gameplayClock.setPaused(paused);
+  syncGameplayHelpVisibility();
   },
 });
 function gameplayNow(): number { return gameplayClock.now(); }
@@ -428,6 +441,12 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   const k = e.key.toLowerCase();
+  if (shouldToggleHelp({ key: e.key, repeat: e.repeat, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, shiftKey: e.shiftKey, activePlay: state === "playing" && !pauseController.paused && pauseController.countdown === null })) {
+    gameplayHelpVisible = !gameplayHelpVisible;
+    syncGameplayHelpVisibility();
+    writeHelpPreference({ visible: gameplayHelpVisible });
+    e.preventDefault(); return;
+  }
   if (volumeKeys.has(k)) {
     if (editing) return;
     if (!e.repeat && !volumeKeysHeld.has(k)) {
@@ -779,6 +798,7 @@ function startGame(restartPaused = false): void {
   // Theme song is for the menus; gameplay has its own ambient sounds.
   pauseThemeMusic();
   state = "playing";
+  syncGameplayHelpVisibility();
   if (restartPaused) pauseController.setPaused(true);
 }
 
@@ -854,6 +874,7 @@ function checkLevelComplete(): void {
   } else {
     intermissionEndsAt = gameplayNow() + INTERMISSION_MS;
     state = "intermission";
+    syncGameplayHelpVisibility();
     setTimeout(advanceLevel, INTERMISSION_MS);
   }
 }
@@ -1428,6 +1449,7 @@ function beginScoreEntry(): void {
   // Bring the menu music back for the score-entry screen.
   resumeThemeMusic();
   state = "score-entry";
+  syncGameplayHelpVisibility();
 }
 
 function rotateLetter(c: string, delta: number): string {
@@ -1473,6 +1495,7 @@ function advanceLevel(): void {
   // Auto-spawn one fresh power-up the moment the level begins.
   nextPowerUpSpawnTime = gameplayNow();
   state = "playing";
+  syncGameplayHelpVisibility();
 }
 
 function updateBoss(now: number): void {
@@ -2029,6 +2052,7 @@ function drawKeyboardGuide(): void {
   ctx.fillStyle = "#fff"; ctx.font = "bold 20px system-ui";
   ctx.fillText("P  Pause / resume     ·     C  Start countdown", W / 2, 426);
   ctx.fillText("R  Restart     ·     T  Return to title while paused", W / 2, 462);
+  ctx.fillText("H  Toggle gameplay hints during play", W / 2, 498);
   ctx.fillStyle = "#ffd0e8"; ctx.font = "bold 20px system-ui";
   ctx.fillText("H or ESC: close guide", W / 2, H - 102);
 }
