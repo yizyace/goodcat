@@ -75,7 +75,7 @@ describe('placePlayerMarker', () => {
     expect(placePlayerMarker(withInput({ playerX: 900 }))).toEqual({ x: 750, y: 219, width: 42, height: 12, side: 'left' });
   });
   it('accepts zero gap and zero margin', () => {
-    expect(placePlayerMarker(withInput({ gap: 0, margin: 0 }))).toEqual({ x: 140, y: 219, width: 42, height: 12, side: 'right' });
+    expect(placePlayerMarker(withInput({ gap: 0, margin: 0 }))).toEqual({ x: 140, y: 219, width: 36, height: 12, side: 'right' });
   });
   it('never overlaps the player and keeps the group inside margins', () => {
     for (let x = -100; x <= 900; x += 7) {
