@@ -28,7 +28,8 @@ function updateResponsiveLayout(): void {
   const titleHeight = titleBand.getBoundingClientRect().height || 16;
   const statusTop = titleTop + titleHeight + 2;
   const above = narrow ? statusTop + (statusBand.getBoundingClientRect().height || 16) + 8 : 44;
-  const below = Math.ceil(help.getBoundingClientRect().height + 8);
+  const helpTop = help.getBoundingClientRect().top;
+  const below = Math.ceil(innerHeight - helpTop + 8);
   const r = computeLayout({ viewportWidth: innerWidth, viewportHeight: innerHeight, canvasWidth: canvas.width, canvasHeight: canvas.height, spaceAbove: above, spaceBelow: below, desktopThreshold: 700 });
   app.style.inset = `${above}px 0 ${below}px`;
   if (narrow) { document.documentElement.style.setProperty("--header-top", `${titleTop}px`); document.documentElement.style.setProperty("--status-top", `${statusTop}px`); }
@@ -1710,8 +1711,9 @@ function render(): void {
   if (titleEl && titleEl.textContent !== titleText) titleEl.textContent = titleText;
   const smallTitle = document.getElementById("small-title");
   const smallStatus = document.getElementById("small-status");
-  const titleHint = `${titleText} · ${state === "mode-select" ? "←/→ players · Enter play · H guide" : state === "character-select" ? "←/→ choose · Enter confirm · H guide" : pauseOverlay ? "P resume · C countdown · R restart · T title" : "P pause"}`;
-  const statusHint = `${volumeFeedback && performance.now() < volumeFeedbackUntil ? volumeFeedback : `Music ${volumeLevels.music}% (J/K) · Effects ${volumeLevels.effects}% (U/I)`} · V contrast ${highContrast.enabled ? "On" : "Off"} · F low flash ${lowFlash.enabled ? "On" : "Off"} · M sound ${muted ? "Off" : "On"}${state === "mode-select" || state === "character-select" ? " · H guide" : ""}`;
+  const pauseConfirmationHint = pauseController.confirmingRestart || pauseController.confirmingReturnToTitle ? "Enter confirm · Escape cancel" : "P resume · C countdown · R restart · T title";
+  const titleHint = `${titleText} · ${guideOpen ? "H/Escape close guide" : state === "mode-select" ? "←/→ players · Enter play · H guide" : state === "character-select" ? "←/→ choose · Enter confirm" : pauseOverlay ? pauseConfirmationHint : "P pause"}`;
+  const statusHint = `${volumeFeedback && performance.now() < volumeFeedbackUntil ? volumeFeedback : `Music ${volumeLevels.music}% (J/K) · Effects ${volumeLevels.effects}% (U/I)`} · V contrast ${highContrast.enabled ? "On" : "Off"} · F low flash ${lowFlash.enabled ? "On" : "Off"} · M sound ${muted ? "Off" : "On"}`;
   if (smallTitle && smallTitle.textContent !== titleHint) { smallTitle.textContent = titleHint; updateResponsiveLayout(); }
   if (smallStatus && smallStatus.textContent !== statusHint) { smallStatus.textContent = statusHint; updateResponsiveLayout(); }
   if (state === "mode-select") renderModeSelect();
