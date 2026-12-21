@@ -11,6 +11,7 @@ import { readPlayerCountPreference, writePlayerCountPreference } from "./playerC
 import { readSoundMutedPreference, writeSoundMutedPreference, shouldToggleMute, type SoundController } from "./soundPreference";
 import { adjustAudioVolume, readAudioVolumeLevels, writeAudioVolumeLevels, type AudioChannel } from "./audioVolumePreference";
 import { subscribeToMotionPreference, type MotionPreference } from "./reducedMotion";
+import { createLowFlashPreference } from "./lowFlash";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
@@ -170,6 +171,9 @@ type Particle = Vec & {
 // --- State ---------------------------------------------------------------
 
 let state: GameState = "mode-select";
+const lowFlash = createLowFlashPreference();
+let headerFeedback = "";
+let headerFeedbackUntil = 0;
 let muted = readSoundMutedPreference();
 let volumeLevels = readAudioVolumeLevels();
 let volumeFeedback = "";
@@ -376,6 +380,12 @@ const volumeKeys = new Set(["j", "k", "u", "i"]);
 window.addEventListener("keydown", (e) => {
   const target = e.target;
   const editing = state === "score-entry" || (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
+  if (lowFlash.toggle(state === "mode-select" ? "title" : state === "character-select" ? "picker" : pauseController.paused ? "paused" : state === "playing" ? "playing" : "other", e)) {
+    headerFeedback = `Low Flash ${lowFlash.enabled ? "On" : "Off"}`;
+    headerFeedbackUntil = performance.now() + 1800;
+    if (state === "mode-select" && !themeMusic) ensureThemeMusic();
+    e.preventDefault(); return;
+  }
   if (shouldToggleMute(e.key, e.repeat, editing)) {
     soundController.toggle();
     // A title M press is still a user gesture, so let it unlock the theme.
@@ -394,6 +404,7 @@ window.addEventListener("keydown", (e) => {
       updateAudioLevels();
       volumeFeedback = `${channel === "music" ? "Music" : "Effects"} ${volumeLevels[channel]}%`;
       volumeFeedbackUntil = performance.now() + 1400;
+      headerFeedback = volumeFeedback; headerFeedbackUntil = volumeFeedbackUntil;
     }
     if (state === "mode-select" && !themeMusic) ensureThemeMusic();
     e.preventDefault(); return;
@@ -1662,7 +1673,7 @@ function emitBossCaughtBurst(x: number, y: number): void {
 
 function render(): void {
   const titleEl = document.getElementById("title");
-  const titleText = performance.now() < volumeFeedbackUntil ? volumeFeedback : "Super Kitties 🦸‍♀️";
+  const titleText = performance.now() < headerFeedbackUntil ? headerFeedback : "Super Kitties 🦸‍♀️";
   if (titleEl && titleEl.textContent !== titleText) titleEl.textContent = titleText;
   if (state === "mode-select") renderModeSelect();
   else if (state === "character-select") renderCharSelect();
@@ -1702,7 +1713,8 @@ function renderPauseOverlay(): void {
     ctx.fillStyle = "#ffe38a";
     ctx.fillText(pauseController.confirmingRestart ? "Restart? Enter: yes   Escape: cancel" : pauseController.confirmingReturnToTitle ? "Return to title? Enter: yes   Escape: cancel" : "P: resume   C: countdown   R: restart   T: title", W / 2, H / 2 + 52);
     ctx.font = "bold 17px system-ui, sans-serif"; ctx.fillStyle = "#fff";
-    ctx.fillText(`Music ${volumeLevels.music}% (J/K) · Effects ${volumeLevels.effects}% (U/I)`, W / 2, H / 2 + 82);
+    ctx.fillText(`Music ${volumeLevels.music}% (J/K) · Effects ${volumeLevels.effects}% (U/I)`, W / 2, H / 2 + 75);
+    ctx.fillText(`Low Flash ${lowFlash.enabled ? "On" : "Off"} (F)`, W / 2, H / 2 + 95);
   }
   ctx.restore();
 }
@@ -1918,6 +1930,8 @@ function renderModeSelect(): void {
   ctx.fillText("← → to choose  ·  ENTER to continue", W / 2, H - 132);
   ctx.fillText("H  ·  KEYBOARD GUIDE", W / 2, H - 96);
   drawVolumeStatus();
+  ctx.fillStyle = "#fff"; ctx.font = "bold 16px system-ui";
+  ctx.fillText(`Low Flash ${lowFlash.enabled ? "On" : "Off"} (F)`, W / 2, H - 42);
 }
 
 function drawVolumeStatus(): void {
@@ -2165,7 +2179,7 @@ function drawBoss(b: Boss): void {
   if (clipping) {
     const t = (now / 200) % 1;
     const glow = ctx.createRadialGradient(b.x, b.y, 4, b.x, b.y, 50);
-    glow.addColorStop(0, `rgba(170, 220, 255, ${0.45 + Math.sin(t * Math.PI * 2) * 0.15})`);
+    glow.addColorStop(0, lowFlash.enabled ? "rgba(170, 220, 255, 0.5)" : `rgba(170, 220, 255, ${0.45 + Math.sin(t * Math.PI * 2) * 0.15})`);
     glow.addColorStop(1, "rgba(170, 220, 255, 0)");
     ctx.fillStyle = glow;
     ctx.beginPath();
@@ -2179,8 +2193,8 @@ function drawBoss(b: Boss): void {
   ctx.scale(b.facing, 1);
   ctx.scale(1.7, 1.7);
   const invuln = now < b.invulnUntil;
-  const flashing = invuln && Math.floor(now / 90) % 2 === 0;
-  if (clipping) ctx.globalAlpha = 0.55 + Math.sin(now / 90) * 0.1;
+  const flashing = !lowFlash.enabled && invuln && Math.floor(now / 90) % 2 === 0;
+  if (clipping) ctx.globalAlpha = lowFlash.enabled ? 0.62 : 0.55 + Math.sin(now / 90) * 0.1;
   if (b.kind === "burglar") drawBurglarSprite(flashing);
   else drawPuppySprite(b, flashing);
   ctx.globalAlpha = 1;
@@ -2196,10 +2210,10 @@ function drawBoss(b: Boss): void {
   // "Invulnerable" pulsing ring while in i-frames.
   if (invuln) {
     const t = (now / 220) % 1;
-    ctx.strokeStyle = `rgba(255, 230, 120, ${0.5 + Math.sin(t * Math.PI * 2) * 0.3})`;
+    ctx.strokeStyle = lowFlash.enabled ? "rgba(255, 230, 120, 0.8)" : `rgba(255, 230, 120, ${0.5 + Math.sin(t * Math.PI * 2) * 0.3})`;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(b.x, b.y, BOSS_RADIUS + 6 + Math.sin(t * Math.PI * 2) * 4, 0, Math.PI * 2);
+    ctx.arc(b.x, b.y, BOSS_RADIUS + 6 + (lowFlash.enabled ? 0 : Math.sin(t * Math.PI * 2) * 4), 0, Math.PI * 2);
     ctx.stroke();
   }
 }
@@ -2862,9 +2876,9 @@ function drawParticle(p: Particle): void {
 
 function drawPowerUp(p: PowerUp): void {
   const t = motionPreference === "full" ? gameplayNow() / 300 : 0;
-  const pulse = 1 + Math.sin(t) * 0.12;
+  const pulse = lowFlash.enabled ? 1 : 1 + Math.sin(t) * 0.12;
   const cx = p.x;
-  const cy = p.y + Math.sin(t * 0.7) * 4;
+  const cy = p.y + (lowFlash.enabled ? 0 : Math.sin(t * 0.7) * 4);
 
   // Outer halo.
   const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, 44 * pulse);
@@ -2888,9 +2902,9 @@ function drawPowerUp(p: PowerUp): void {
 
   // Star points spinning around it.
   for (let i = 0; i < 6; i++) {
-    const a = (Math.PI * 2 * i) / 6 + t;
+    const a = (Math.PI * 2 * i) / 6 + (lowFlash.enabled ? 0 : t);
     const r1 = 18;
-    const r2 = 26 + Math.sin(t * 2 + i) * 3;
+    const r2 = 26 + (lowFlash.enabled ? 0 : Math.sin(t * 2 + i) * 3);
     const x1 = cx + Math.cos(a) * r1;
     const y1 = cy + Math.sin(a) * r1;
     const x2 = cx + Math.cos(a) * r2;
@@ -2901,6 +2915,10 @@ function drawPowerUp(p: PowerUp): void {
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
     ctx.stroke();
+  }
+  if (lowFlash.enabled) {
+    ctx.strokeStyle = "#fff8d8"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cx, cy, 16, 0, Math.PI * 2); ctx.stroke();
   }
 }
 
@@ -3105,7 +3123,7 @@ function drawHeroAura(h: Hero): void {
       pulseAmp = 0.22;
       break;
   }
-  const pulse = 1 + Math.sin(t) * pulseAmp;
+  const pulse = lowFlash.enabled ? 1 : 1 + Math.sin(t) * pulseAmp;
   const r = baseR * pulse;
   const grad = ctx.createRadialGradient(h.x, h.y, 0, h.x, h.y, r);
   grad.addColorStop(0, `rgba(${color}, ${glowAlpha})`);
@@ -3114,7 +3132,7 @@ function drawHeroAura(h: Hero): void {
   ctx.beginPath();
   ctx.arc(h.x, h.y, r, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = `rgba(${color}, ${0.4 + Math.sin(t * 1.5) * 0.25})`;
+  ctx.strokeStyle = `rgba(${color}, ${lowFlash.enabled ? 0.7 : 0.4 + Math.sin(t * 1.5) * 0.25})`;
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(h.x, h.y, r * 0.8, 0, Math.PI * 2);
@@ -3123,18 +3141,18 @@ function drawHeroAura(h: Hero): void {
   // so the aura reads as actively buzzing.
   if (h.activePower.kind === "sparks-pigs") {
     const t2 = gameplayNow() / 220;
-    ctx.strokeStyle = `rgba(${color}, ${0.45 + Math.sin(t2) * 0.3})`;
+    ctx.strokeStyle = `rgba(${color}, ${lowFlash.enabled ? 0.75 : 0.45 + Math.sin(t2) * 0.3})`;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.arc(h.x, h.y, r * (1.05 + Math.sin(t2 * 1.2) * 0.1), 0, Math.PI * 2);
+    ctx.arc(h.x, h.y, r * (lowFlash.enabled ? 1.12 : 1.05 + Math.sin(t2 * 1.2) * 0.1), 0, Math.PI * 2);
     ctx.stroke();
   }
 }
 
 function drawBuddyBlitzball(h: Hero): void {
   const t = gameplayNow() / 380;
-  const pulseSlow = 1 + Math.sin(t) * 0.16;
-  const pulseFast = 1 + Math.sin(t * 2.3) * 0.08;
+  const pulseSlow = lowFlash.enabled ? 1 : 1 + Math.sin(t) * 0.16;
+  const pulseFast = lowFlash.enabled ? 1 : 1 + Math.sin(t * 2.3) * 0.08;
   const baseR = 92 * pulseSlow;
 
   // Outer halo.
@@ -3147,6 +3165,12 @@ function drawBuddyBlitzball(h: Hero): void {
   ctx.arc(h.x, h.y, baseR * 1.5, 0, Math.PI * 2);
   ctx.fill();
 
+  if (lowFlash.enabled) {
+    ctx.strokeStyle = "rgba(255, 240, 255, 0.95)";
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(h.x, h.y, baseR, 0, Math.PI * 2); ctx.stroke();
+  }
+
   // Main orb.
   const orb = ctx.createRadialGradient(h.x - baseR * 0.3, h.y - baseR * 0.3, baseR * 0.05, h.x, h.y, baseR);
   orb.addColorStop(0, "rgba(225, 190, 255, 0.55)");
@@ -3158,7 +3182,7 @@ function drawBuddyBlitzball(h: Hero): void {
   ctx.fill();
 
   // Surface band.
-  ctx.strokeStyle = `rgba(230, 200, 255, ${0.55 + Math.sin(t * 1.5) * 0.3})`;
+  ctx.strokeStyle = `rgba(230, 200, 255, ${lowFlash.enabled ? 0.75 : 0.55 + Math.sin(t * 1.5) * 0.3})`;
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.arc(h.x, h.y, baseR * 0.92 * pulseFast, 0, Math.PI * 2);
