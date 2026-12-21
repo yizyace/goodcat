@@ -1,6 +1,6 @@
 // Super Kitties — Kitty Rescue
 // 1- or 2-player canvas game. Pick a hero, chase the wandering kittens, save them all.
-import { ARROW_CONTROLS, CHARACTERS, GAMEPLAY_TIMING, rescueKittensInRadius, selectCharacter, WASD_CONTROLS, type Character, type Controls } from "./gameplay";
+import { ARROW_CONTROLS, CHARACTERS, expireMoonlightPower, GAMEPLAY_TIMING, rescueKittensInRadius, selectCharacter, WASD_CONTROLS, type Character, type Controls } from "./gameplay";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
@@ -920,7 +920,9 @@ function updatePlaying(): void {
     const ap = p.activePower;
     if (!ap) continue;
     const expired = now >= ap.endsAt;
-    if (ap.kind === "bitsy-trail") {
+    if (ap.kind === "moonlight") {
+      if (expireMoonlightPower(ap, now)) endPower(p);
+    } else if (ap.kind === "bitsy-trail") {
       if (!expired) ap.trail.push({ x: p.x, y: p.y, time: now });
       while (ap.trail.length > 0 && now - ap.trail[0].time > BITSY_TRAIL_LIFETIME_MS) {
         ap.trail.shift();
@@ -1746,9 +1748,12 @@ function renderCharSelect(): void {
       ctx.shadowBlur = 0;
     }
 
-    ctx.fillStyle = taken ? "#888" : c.suit;
+    ctx.fillStyle = taken ? "#888" : c.id === "luna" ? "#f2f5ff" : c.suit;
+    ctx.shadowColor = c.id === "luna" && !taken ? "rgba(23,43,92,0.95)" : "transparent";
+    ctx.shadowBlur = c.id === "luna" && !taken ? 5 : 0;
     ctx.font = "bold 30px system-ui";
     ctx.fillText(c.name, x + cardW / 2, cardY + 36);
+    ctx.shadowBlur = 0;
 
     ctx.save();
     ctx.translate(x + cardW / 2, cardY + cardH / 2 + 30);

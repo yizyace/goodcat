@@ -43,6 +43,9 @@ export function rescueKittensInRadius(origin: { x: number; y: number }, kittens:
 }
 
 export type PowerActivation = { kind: "moonlight" | "existing"; endsAt: number; rescued: MoonlightKitten[] };
+export function expireMoonlightPower(power: { kind: "moonlight"; endsAt: number } | null, now: number): boolean {
+  return power !== null && now >= power.endsAt;
+}
 export function activatePower(characterId: string, now: number, kittens: MoonlightKitten[], origin: { x: number; y: number }, existingDurationMs = 0): PowerActivation {
   if (characterId === "luna") return { kind: "moonlight", endsAt: now + GAMEPLAY_TIMING.moonlightDurationMs, rescued: rescueKittensInRadius(origin, kittens) };
   const durations: Record<string, number> = { bitsy: 8_000, ginny: 9_200, buddy: 10_000, sparks: 20_000 };

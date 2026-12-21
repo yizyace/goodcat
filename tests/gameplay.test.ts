@@ -6,6 +6,7 @@ import {
   MOONLIGHT_RESCUE_RADIUS,
   WASD_CONTROLS,
   activatePower,
+  expireMoonlightPower,
   rescueKittensInRadius,
   selectCharacter,
   type MoonlightKitten,
@@ -128,6 +129,14 @@ describe("power activation", () => {
     expect(res.rescued).toEqual([near]);
     expect(near.saved).toBe(true);
     expect(farK.saved).toBe(false);
+  });
+
+  it("runtime expiry keeps Luna unavailable before 8 seconds and releases her at 8 seconds", () => {
+    const activation = activatePower("luna", now, [], ORIGIN);
+    expect(expireMoonlightPower({ kind: "moonlight", endsAt: activation.endsAt }, now + 7_999)).toBe(false);
+    expect(expireMoonlightPower({ kind: "moonlight", endsAt: activation.endsAt }, now + 8_000)).toBe(true);
+    // The gameplay update loop uses this predicate before endPower clears activePower,
+    // which makes the hero eligible for the next orb pickup.
   });
 
   it("activation radius is fixed regardless of time", () => {
