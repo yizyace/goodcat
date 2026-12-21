@@ -8,7 +8,7 @@ const ctx = canvas.getContext("2d")!;
 const scoreEl = document.getElementById("score")!;
 let pauseOverlay = false;
 const gameplayClock = createGameplayClock(() => performance.now());
-const pauseController = createPauseController({ onChange: (paused) => {
+const pauseController = createPauseController({ onBlur: () => { keys.clear(); justPressed.clear(); }, onChange: (paused) => {
   pauseOverlay = paused;
   gameplayClock.setPaused(paused);
 } });
@@ -331,6 +331,10 @@ window.addEventListener("keydown", (e) => {
   if (GAME_KEYS.has(k)) e.preventDefault();
 });
 window.addEventListener("keyup", (e) => { keys.delete(e.key.toLowerCase()); pauseController.handleKeyUp(e); });
+window.addEventListener("blur", () => {
+  if (state !== "playing") return;
+  pauseController.handleBlur();
+});
 
 function consumeJust(key: string): boolean {
   if (justPressed.has(key)) {
