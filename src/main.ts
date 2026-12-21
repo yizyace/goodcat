@@ -3,6 +3,7 @@
 import { ARROW_CONTROLS, CHARACTERS, createGameplayClock, expireMoonlightPower, GAMEPLAY_TIMING, rescueKittensInRadius, selectCharacter, WASD_CONTROLS, type Character, type Controls } from "./gameplay";
 import { createPauseController } from "./game/pause";
 import { handleGuideKey } from "./keyboardGuide";
+import { getSelectionMovementHint } from "./selectionMovementHint";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
@@ -1851,6 +1852,12 @@ function renderCharSelect(): void {
   ctx.font = "bold 36px system-ui";
   ctx.fillText(`PLAYER ${charSelectingPlayer + 1} — Choose your hero!`, W / 2, 70);
 
+  const hint = getSelectionMovementHint(mode === 1 ? "solo" : charSelectingPlayer === 0 ? "coop-first" : "coop-second");
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 22px system-ui";
+  ctx.fillText(`${hint.text} (${hint.keys.join(" ")})`, W / 2, 116);
+  ctx.font = "bold 18px system-ui";
+
   const cardW = 150;
   const cardH = 260;
   const gap = 14;
@@ -1903,11 +1910,12 @@ function renderCharSelect(): void {
   if (mode === 2 && p1Char) {
     ctx.fillStyle = "#ffd0e8";
     ctx.font = "20px system-ui";
-    ctx.fillText(`P1 picked ${p1Char.name}`, W / 2, H - 100);
+    ctx.fillText(`P1 picked ${p1Char.name}`, W / 2, H - 132);
   }
   ctx.fillStyle = "#fff";
   ctx.font = "20px system-ui";
-  ctx.fillText("← → to choose  ·  ENTER to lock in  ·  ESC to go back", W / 2, H - 50);
+  ctx.fillStyle = "#ffe08a";
+  ctx.fillText("Menu navigation: ← → choose · ENTER lock in · ESC back", W / 2, H - 96);
 }
 
 function renderPlaying(): void {
