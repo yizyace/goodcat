@@ -1,26 +1,52 @@
 export type PauseKeyEvent = { key: string; repeat?: boolean; preventDefault(): void };
 
-export function createPauseController({ onChange, onBlur }: { onChange: (paused: boolean) => void; onBlur?: () => void }) {
+export function createPauseController({ onChange, onBlur, onCountdown }: {
+  onChange: (paused: boolean) => void;
+  onBlur?: () => void;
+  onCountdown?: (digit: number | null) => void;
+}) {
   let paused = false;
   let pHeld = false;
+  let cHeld = false;
+  let elapsed = 0;
+  let digit: number | null = null;
+  const setDigit = (next: number | null) => { digit = next; onCountdown?.(next); };
+  const cancel = () => { if (digit !== null) setDigit(null); elapsed = 0; };
+  const resume = () => { cancel(); paused = false; onChange(false); };
   return {
     get paused() { return paused; },
+    get countdown() { return digit; },
     handleKeyDown(event: PauseKeyEvent) {
-      if (event.key.toLowerCase() !== "p") return;
+      const key = event.key.toLowerCase();
+      if (key !== "p" && key !== "c") return;
       event.preventDefault();
-      if (pHeld || event.repeat) return;
-      pHeld = true;
-      paused = !paused;
-      onChange(paused);
+      if (key === "p") {
+        if (pHeld || event.repeat) return;
+        pHeld = true;
+        if (digit !== null) cancel(); else if (paused) resume(); else { paused = true; onChange(true); }
+        return;
+      }
+      if (cHeld || event.repeat) return;
+      cHeld = true;
+      if (paused && digit === null) { elapsed = 0; setDigit(3); }
     },
     handleKeyUp(event: { key: string }) {
       if (event.key.toLowerCase() === "p") pHeld = false;
+      if (event.key.toLowerCase() === "c") cHeld = false;
     },
     handleBlur() {
-      onBlur?.();
-      pHeld = false;
-      if (!paused) { paused = true; onChange(true); }
+      onBlur?.(); pHeld = false; cHeld = false;
+      if (digit !== null) cancel();
+      else if (!paused) { paused = true; onChange(true); }
     },
-    reset() { paused = false; pHeld = false; onChange(false); },
+    advanceCountdown(deltaMs: number): number | null {
+      if (digit === null) return null;
+      elapsed += Math.max(0, deltaMs);
+      if (elapsed >= 3000) { resume(); return null; }
+      const next = 3 - Math.floor(elapsed / 1000);
+      if (next !== digit) setDigit(next);
+      return digit;
+    },
+    reset() { cancel(); paused = false; pHeld = false; cHeld = false; onChange(false); },
   };
 }
