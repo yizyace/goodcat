@@ -1,10 +1,20 @@
 // Super Kitties — Kitty Rescue
 // 1- or 2-player canvas game. Pick a hero, chase the wandering kittens, save them all.
-import { ARROW_CONTROLS, CHARACTERS, expireMoonlightPower, GAMEPLAY_TIMING, rescueKittensInRadius, selectCharacter, WASD_CONTROLS, type Character, type Controls } from "./gameplay";
+import { ARROW_CONTROLS, CHARACTERS, advanceGame, expireMoonlightPower, GAMEPLAY_TIMING, rescueKittensInRadius, selectCharacter, WASD_CONTROLS, type Character, type Controls } from "./gameplay";
+import { createPauseController } from "./game/pause";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
 const scoreEl = document.getElementById("score")!;
+let pauseOverlay = false;
+let pausedAt = 0;
+let pausedTotalMs = 0;
+const pauseController = createPauseController({ onChange: (paused) => {
+  pauseOverlay = paused;
+  if (paused) pausedAt = performance.now();
+  else if (pausedAt) { pausedTotalMs += performance.now() - pausedAt; pausedAt = 0; }
+} });
+function gameplayNow(): number { const wall = performance.now(); return wall - pausedTotalMs - (pauseController.paused ? wall - pausedAt : 0); }
 
 const W = canvas.width;
 const H = canvas.height;
@@ -269,7 +279,7 @@ function isBlocked(x: number, y: number): boolean {
 
 function spawnKittens(): void {
   kittens.length = 0;
-  const now = performance.now();
+  const now = gameplayNow();
   const targets = 6;
   let placed = 0;
   let tries = 0;
@@ -311,11 +321,18 @@ window.addEventListener("keydown", (e) => {
   // First keypress unlocks audio and starts the looping theme song.
   ensureThemeMusic();
   const k = e.key.toLowerCase();
+  if (pauseController.paused && k !== "p") {
+    keys.delete(k);
+    justPressed.delete(k);
+    if (GAME_KEYS.has(k)) e.preventDefault();
+    return;
+  }
+  if (state === "playing") pauseController.handleKeyDown(e);
   if (!keys.has(k)) justPressed.add(k);
   keys.add(k);
   if (GAME_KEYS.has(k)) e.preventDefault();
 });
-window.addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
+window.addEventListener("keyup", (e) => { keys.delete(e.key.toLowerCase()); pauseController.handleKeyUp(e); });
 
 function consumeJust(key: string): boolean {
   if (justPressed.has(key)) {
@@ -545,6 +562,11 @@ function moveWithCollision(
 }
 
 function startGame(): void {
+  pauseController.reset();
+  pausedTotalMs = 0;
+  pausedAt = 0;
+  justPressed.clear();
+  keys.clear();
   players.length = 0;
   const charsToUse: Character[] = mode === 1 ? [p1Char!] : [p1Char!, p2Char!];
   const startPositions: Vec[] = mode === 1
@@ -576,7 +598,7 @@ function startGame(): void {
   applyLevelMode();
   // First power-up arrives quickly so play feels eventful from the start;
   // subsequent ones come on the regular cycle (halved in 2P).
-  nextPowerUpSpawnTime = performance.now() + POWERUP_FIRST_DELAY_MS;
+  nextPowerUpSpawnTime = gameplayNow() + POWERUP_FIRST_DELAY_MS;
   buildCity();
   spawnKittens();
   // Day = Mr. Puppypaws, Night = the Cat Burglar — every level has a boss.
@@ -636,7 +658,7 @@ function awardPoints(amount: number, atX: number, atY: number): void {
 function catchKitten(k: Kitten): void {
   if (k.saved) return;
   k.saved = true;
-  const now = performance.now();
+  const now = gameplayNow();
   awardPoints(pointsForKitten(k, now), k.x, k.y);
   rescueChime();
   emitRescueBurst(k.x, k.y);
@@ -656,14 +678,14 @@ function checkLevelComplete(): void {
   if (level >= MAX_LEVELS) {
     setTimeout(beginScoreEntry, 1800);
   } else {
-    intermissionEndsAt = performance.now() + INTERMISSION_MS;
+    intermissionEndsAt = gameplayNow() + INTERMISSION_MS;
     state = "intermission";
     setTimeout(advanceLevel, INTERMISSION_MS);
   }
 }
 
 function activatePower(p: Hero): void {
-  const now = performance.now();
+  const now = gameplayNow();
   if (p.character.id === "luna") {
     p.activePower = { kind: "moonlight", endsAt: now + GAMEPLAY_TIMING.moonlightDurationMs };
     playOneShot(sparksPowerupUrl);
@@ -719,7 +741,7 @@ function endPower(p: Hero): void {
 }
 
 function spawnPigs(spawner: Hero, count: number): Pig[] {
-  const now = performance.now();
+  const now = gameplayNow();
   const pigs: Pig[] = [];
   for (let i = 0; i < count; i++) {
     const a = (Math.PI * 2 * i) / count;
@@ -871,6 +893,7 @@ function updateCharSelect(): void {
 }
 
 function updatePlaying(): void {
+  if (pauseController.paused) return;
   if (consumeJust("escape")) {
     stopBeamSound();
     for (const p of players) endPower(p);
@@ -879,22 +902,39 @@ function updatePlaying(): void {
     return;
   }
 
-  const now = performance.now();
+  const now = gameplayNow();
+  const runtimeState = {
+    mode,
+    paused: pauseController.paused,
+    players: players.map(({ x, y }) => ({ x, y })),
+    score,
+    powers: players.flatMap((player) => player.activePower ? [{ remainingMs: Math.max(0, player.activePower.endsAt - now) }] : []),
+  } as const;
   trySpawnPowerUp(now);
 
-  // Per-player movement (speed multiplier from active power).
   for (const p of players) {
     const want = inputForControls(p.controls);
     const speed = HERO_SPEED * heroSpeedMultiplier(p);
-    const tvx = want.x * speed;
-    const tvy = want.y * speed;
-    p.vx += (tvx - p.vx) * 0.35;
-    p.vy += (tvy - p.vy) * 0.35;
-    if (Math.abs(p.vx) > 0.05) p.facing = p.vx > 0 ? 1 : -1;
-    p.x = Math.max(HERO_RADIUS, Math.min(W - HERO_RADIUS, p.x + p.vx));
-    p.y = Math.max(HERO_RADIUS, Math.min(H - HERO_RADIUS, p.y + p.vy));
-    p.bounce += Math.hypot(p.vx, p.vy) * 0.08;
+    p.vx += (want.x * speed - p.vx) * 0.35;
+    p.vy += (want.y * speed - p.vy) * 0.35;
   }
+  const movementState = {
+    ...runtimeState,
+    players: players.map((player) => ({ x: player.x, y: player.y })),
+  };
+  const advancedMovement = advanceGame(
+    movementState as unknown as import("./gameplay").PauseGameState,
+    { moves: players.map((player) => ({ dx: player.vx, dy: player.vy })) },
+    0,
+  );
+
+  // Per-player movement (speed multiplier from active power).
+  players.forEach((p, index) => {
+    if (Math.abs(p.vx) > 0.05) p.facing = p.vx > 0 ? 1 : -1;
+    p.x = Math.max(HERO_RADIUS, Math.min(W - HERO_RADIUS, advancedMovement.players[index].x));
+    p.y = Math.max(HERO_RADIUS, Math.min(H - HERO_RADIUS, advancedMovement.players[index].y));
+    p.bounce += Math.hypot(p.vx, p.vy) * 0.08;
+  });
 
   // Power-up pickup — only players without an active power can grab one.
   // Iterate backwards so we can splice out collected orbs safely.
@@ -1243,7 +1283,7 @@ function submitScore(): void {
 function applyLevelMode(): void {
   // Even-numbered levels are night.
   isNight = level % 2 === 0;
-  levelBannerUntil = performance.now() + 2200;
+  levelBannerUntil = gameplayNow() + 2200;
 }
 
 function advanceLevel(): void {
@@ -1258,7 +1298,7 @@ function advanceLevel(): void {
   particles.length = 0;
   floatingScores.length = 0;
   // Auto-spawn one fresh power-up the moment the level begins.
-  nextPowerUpSpawnTime = performance.now();
+  nextPowerUpSpawnTime = gameplayNow();
   state = "playing";
 }
 
@@ -1396,7 +1436,7 @@ function makeBoss(kind: BossKind): Boss {
     caught: false,
     wanderTimer: 0,
     wheelAngle: 0,
-    spawnTime: performance.now(),
+    spawnTime: gameplayNow(),
     totalInvulnTime: 0,
     wallClipUntil: 0,
   };
@@ -1405,13 +1445,13 @@ function makeBoss(kind: BossKind): Boss {
 function bossCurrentSpeed(b: Boss): number {
   let speed = BOSS_BASE_SPEED * Math.pow(1.8, b.hitsTaken);
   // Wall-phase: 1.5x speed boost while clipping through buildings.
-  if (performance.now() < b.wallClipUntil) speed *= 1.5;
+  if (gameplayNow() < b.wallClipUntil) speed *= 1.5;
   return speed;
 }
 
 function tryHitBoss(x: number, y: number, sourceRadius: number): boolean {
   if (!boss || boss.caught) return false;
-  const now = performance.now();
+  const now = gameplayNow();
   if (now < boss.invulnUntil) return false;
   if (Math.hypot(boss.x - x, boss.y - y) >= sourceRadius + BOSS_RADIUS) {
     return false;
@@ -1500,10 +1540,27 @@ function render(): void {
     renderIntermissionOverlay();
   } else if (state === "score-entry") renderScoreEntry();
   else renderPlaying();
+  if (pauseOverlay && state === "playing") renderPauseOverlay();
+}
+
+function renderPauseOverlay(): void {
+  ctx.fillStyle = "rgba(12, 18, 42, 0.58)";
+  ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.font = "bold 54px system-ui, sans-serif";
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = "#30204f";
+  ctx.strokeText("PAUSED", W / 2, H / 2);
+  ctx.fillStyle = "#fff";
+  ctx.fillText("PAUSED", W / 2, H / 2);
+  ctx.font = "bold 18px system-ui, sans-serif";
+  ctx.fillText("Press P to resume", W / 2, H / 2 + 38);
+  ctx.restore();
 }
 
 function renderIntermissionOverlay(): void {
-  const remaining = intermissionEndsAt - performance.now();
+  const remaining = intermissionEndsAt - gameplayNow();
   const alpha = Math.min(0.7, Math.max(0.3, remaining / INTERMISSION_MS));
   ctx.fillStyle = `rgba(15, 8, 30, ${alpha})`;
   ctx.fillRect(0, 0, W, H);
@@ -1541,7 +1598,7 @@ function renderScoreEntry(): void {
   ctx.fillText(`Final score: ${finalScore.toLocaleString()}`, W / 2, 120);
 
   if (scoreEntry?.isHighScore) {
-    const t = performance.now() / 200;
+    const t = gameplayNow() / 200;
     const wobble = 1 + Math.sin(t) * 0.05;
     ctx.save();
     ctx.translate(W / 2, 175);
@@ -1645,7 +1702,7 @@ function drawTitleBackground(): void {
   ctx.fillRect(0, 0, W, H);
   // drifting sparkles
   for (let i = 0; i < 60; i++) {
-    const x = ((i * 137 + performance.now() / 50) % W + W) % W;
+    const x = ((i * 137 + gameplayNow() / 50) % W + W) % W;
     const y = (i * 89) % H;
     ctx.fillStyle = `rgba(255,255,255,${0.15 + (i % 3) * 0.1})`;
     ctx.beginPath();
@@ -1836,8 +1893,8 @@ function renderPlaying(): void {
   }
 
   // Level banner shown briefly at the start of each level.
-  if (performance.now() < levelBannerUntil) {
-    const remaining = levelBannerUntil - performance.now();
+  if (gameplayNow() < levelBannerUntil) {
+    const remaining = levelBannerUntil - gameplayNow();
     const alpha = Math.min(1, remaining / 600);
     ctx.fillStyle = `rgba(0,0,0,${0.45 * alpha})`;
     ctx.fillRect(0, H / 2 - 60, W, 120);
@@ -1898,7 +1955,7 @@ function drawNightOverlay(): void {
   for (let i = 0; i < 50; i++) {
     const x = (i * 137) % W;
     const y = (i * 89) % Math.floor(H * 0.5);
-    const a = 0.45 + Math.sin(performance.now() / 800 + i) * 0.3;
+    const a = 0.45 + Math.sin(gameplayNow() / 800 + i) * 0.3;
     ctx.fillStyle = `rgba(255, 235, 255, ${a})`;
     ctx.beginPath();
     ctx.arc(x, y, 1.4, 0, Math.PI * 2);
@@ -1907,7 +1964,7 @@ function drawNightOverlay(): void {
 }
 
 function drawBoss(b: Boss): void {
-  const now = performance.now();
+  const now = gameplayNow();
   if (b.caught) return;
 
   const clipping = now < b.wallClipUntil;
@@ -2393,7 +2450,7 @@ function drawKitten(k: Kitten): void {
 
   // Gravity-pulse aura.
   if (k.held) {
-    const t = performance.now() / 700;
+    const t = gameplayNow() / 700;
     for (const offset of [0, 0.5]) {
       const phase = (t + offset) % 1;
       const radius = 22 + phase * 30;
@@ -2536,7 +2593,7 @@ function drawGravityBeam(from: Vec, to: Vec): void {
   ctx.translate(from.x, from.y);
   ctx.rotate(angle);
 
-  const t = performance.now() / 180;
+  const t = gameplayNow() / 180;
   const freq = 0.085;
   const amp = 9;
   const steps = Math.max(24, Math.floor(dist / 3));
@@ -2611,7 +2668,7 @@ function drawParticle(p: Particle): void {
 // --- Power-up rendering --------------------------------------------------
 
 function drawPowerUp(p: PowerUp): void {
-  const t = performance.now() / 300;
+  const t = gameplayNow() / 300;
   const pulse = 1 + Math.sin(t) * 0.12;
   const cx = p.x;
   const cy = p.y + Math.sin(t * 0.7) * 4;
@@ -2657,7 +2714,7 @@ function drawPowerUp(p: PowerUp): void {
 const TRAIL_COLORS = ["#ff7ab8", "#ffd166", "#fff3a3", "#7ec8ff", "#cdb6ff"];
 
 function drawBitsyTrail(trail: TrailPoint[]): void {
-  const now = performance.now();
+  const now = gameplayNow();
   for (let i = 0; i < trail.length; i++) {
     const pt = trail[i];
     const age = now - pt.time;
@@ -2688,7 +2745,7 @@ function alphaHex(a: number): string {
 }
 
 function drawClawSwipe(s: ClawSwipe): void {
-  const now = performance.now();
+  const now = gameplayNow();
   const age = now - s.startTime;
   const t = Math.min(1, age / s.lifetime);
   // Strong at impact, fading to gone over the full lifetime.
@@ -2826,7 +2883,7 @@ function drawHeroAura(h: Hero): void {
     drawBuddyBlitzball(h);
     return;
   }
-  const t = performance.now() / 350;
+  const t = gameplayNow() / 350;
   let baseR: number;
   let color: string;
   let glowAlpha: number;
@@ -2872,7 +2929,7 @@ function drawHeroAura(h: Hero): void {
   // Sparks gets a second outer ring that pulses on a slightly different beat
   // so the aura reads as actively buzzing.
   if (h.activePower.kind === "sparks-pigs") {
-    const t2 = performance.now() / 220;
+    const t2 = gameplayNow() / 220;
     ctx.strokeStyle = `rgba(${color}, ${0.45 + Math.sin(t2) * 0.3})`;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
@@ -2882,7 +2939,7 @@ function drawHeroAura(h: Hero): void {
 }
 
 function drawBuddyBlitzball(h: Hero): void {
-  const t = performance.now() / 380;
+  const t = gameplayNow() / 380;
   const pulseSlow = 1 + Math.sin(t) * 0.16;
   const pulseFast = 1 + Math.sin(t * 2.3) * 0.08;
   const baseR = 92 * pulseSlow;

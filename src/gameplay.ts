@@ -60,3 +60,28 @@ export function selectCharacter(mode: 1 | 2, player: 1 | 2, index: number, picke
   if (!complete && picked.some((c) => c.id === CHARACTERS[nextIndex].id)) nextIndex = (nextIndex + 1) % CHARACTERS.length;
   return { selected, nextIndex, complete };
 }
+
+export type PauseGameState = {
+  mode: 1 | 2;
+  paused: boolean;
+  players: { x: number; y: number }[];
+  score: number;
+  powers: { remainingMs: number }[];
+};
+export type PauseGameInput = { moves: { dx: number; dy: number }[] };
+
+export function advanceGame<S extends PauseGameState>(state: S, input: PauseGameInput, deltaMs: number): S {
+  if (state.paused) return state;
+  for (let i = 0; i < state.players.length; i++) {
+    const move = input.moves[i];
+    if (move) {
+      state.players[i].x += move.dx;
+      state.players[i].y += move.dy;
+    }
+  }
+  state.score = Math.max(0, state.score - deltaMs);
+  for (const power of state.powers) power.remainingMs = Math.max(0, power.remainingMs - deltaMs);
+  return state;
+}
+
+export { createPauseController } from "./game/pause";
