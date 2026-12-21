@@ -1811,8 +1811,9 @@ function renderModeSelect(): void {
 
   ctx.fillStyle = "#fff";
   ctx.font = "20px system-ui";
-  ctx.fillText("← → to choose  ·  ENTER to continue", W / 2, H - 60);
-  ctx.fillText("H  ·  KEYBOARD GUIDE", W / 2, H - 28);
+  // Keep both canvas prompts above the fixed DOM footer, including when #help wraps.
+  ctx.fillText("← → to choose  ·  ENTER to continue", W / 2, H - 132);
+  ctx.fillText("H  ·  KEYBOARD GUIDE", W / 2, H - 96);
 }
 
 function drawKeyboardGuide(): void {
