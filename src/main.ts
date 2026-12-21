@@ -13,6 +13,7 @@ import { adjustAudioVolume, readAudioVolumeLevels, writeAudioVolumeLevels, type 
 import { subscribeToMotionPreference, type MotionPreference } from "./reducedMotion";
 import { createLowFlashPreference } from "./lowFlash";
 import { createHighContrastPreference } from "./highContrast";
+import { PLAYER_MARKERS, placePlayerMarker } from "./playerMarker";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
@@ -1702,7 +1703,9 @@ function renderPauseOverlay(): void {
   ctx.textBaseline = "middle";
   ctx.fillStyle = "rgba(12, 18, 42, 0.96)";
   ctx.beginPath();
-  ctx.roundRect(W / 2 - 210, H / 2 - 145, 420, 290, 20);
+  const panelHeight = mode === 2 ? 330 : 290;
+  const panelTop = H / 2 - (mode === 2 ? 165 : 145);
+  ctx.roundRect(W / 2 - 210, panelTop, 420, panelHeight, 20);
   ctx.fill();
   if (pauseCountdown !== null) {
     ctx.font = "bold 96px system-ui, sans-serif";
@@ -1725,6 +1728,29 @@ function renderPauseOverlay(): void {
     ctx.fillText(`Music ${volumeLevels.music}% (J/K) · Effects ${volumeLevels.effects}% (U/I)`, W / 2, H / 2 + 75);
     ctx.fillText(`High Contrast ${highContrast.enabled ? "On" : "Off"} (V)`, W / 2, H / 2 + 95);
     ctx.fillText(`Low Flash ${lowFlash.enabled ? "On" : "Off"} (F)`, W / 2, H / 2 + 117);
+  }
+  if (mode === 2) {
+    const legendY = H / 2 + 145;
+    ctx.font = "bold 16px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const [index, marker] of [PLAYER_MARKERS[1], PLAYER_MARKERS[2]].entries()) {
+      const cx = W / 2 + (index === 0 ? -65 : 65);
+      const cy = legendY;
+      ctx.lineWidth = 3;
+      ctx.fillStyle = marker.fill;
+      ctx.strokeStyle = marker.outline;
+      if (marker.shape === "circle") {
+        ctx.beginPath(); ctx.arc(cx, cy, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      } else {
+        ctx.beginPath(); ctx.moveTo(cx, cy - 10); ctx.lineTo(cx + 10, cy + 9); ctx.lineTo(cx - 10, cy + 9); ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "#111";
+      ctx.fillStyle = "#fff";
+      ctx.strokeText(marker.label, cx + 27, cy);
+      ctx.fillText(marker.label, cx + 27, cy);
+    }
   }
   ctx.restore();
 }
@@ -2097,16 +2123,69 @@ function renderPlaying(): void {
   for (const fs of floatingScores) drawFloatingScore(fs);
 
   if (mode === 2) {
-    for (const p of players) {
+    const drawnGroups: Array<{ x: number; y: number; width: number; height: number }> = [];
+    players.forEach((player, index) => {
+      const marker = PLAYER_MARKERS[(index + 1) as 1 | 2];
+      const radius = 34 * heroSizeMultiplier(player);
+      const labelWidth = 22;
+      const markerSize = 20;
+      const gap = 6;
+      const placement = placePlayerMarker({
+        playerX: player.x - radius,
+        playerY: player.y - radius,
+        playerWidth: radius * 2,
+        playerHeight: radius * 2,
+        viewportWidth: W,
+        viewportHeight: H,
+        labelWidth,
+        markerSize,
+        gap,
+        margin: 10,
+      });
+      if (!placement) return;
+      let markerY = placement.y;
+      let markerX = placement.x;
+      let markerSide = placement.side;
+      const other = players[1 - index];
+      if (other) {
+        const otherRadius = 34 * heroSizeMultiplier(other);
+        const collides = (x: number, y: number) => x < other.x + otherRadius && x + placement.width > other.x - otherRadius && y < other.y + otherRadius && y + placement.height > other.y - otherRadius;
+        const outward = player.x < other.x ? "left" : player.x > other.x ? "right" : index === 0 ? "left" : "right";
+        const candidates = [
+          { x: outward === "left" ? player.x - radius - gap - placement.width : player.x + radius + gap, y: markerY },
+          { x: outward === "left" ? player.x + radius + gap : player.x - radius - gap - placement.width, y: markerY },
+          ...[-48, 48, -72, 72, -96, 96, -120, 120].map((dy) => ({ x: markerX, y: markerY + dy })),
+        ];
+        const safe = candidates.find((candidate) => candidate.x >= 10 && candidate.x + placement.width <= W - 10 && candidate.y >= 10 && candidate.y + placement.height <= H - 10 && !collides(candidate.x, candidate.y) && drawnGroups.every((group) => candidate.x + placement.width <= group.x || candidate.x >= group.x + group.width || candidate.y + placement.height <= group.y || candidate.y >= group.y + group.height));
+        if (safe) {
+          markerX = safe.x;
+          markerY = safe.y;
+          markerSide = safe.x < player.x ? "left" : "right";
+        } else return;
+      }
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.font = "bold 14px system-ui";
-      ctx.strokeStyle = "rgba(0,0,0,0.7)";
       ctx.lineWidth = 4;
-      ctx.strokeText(p.label, p.x, p.y - 50);
+      ctx.strokeStyle = "#111";
+      const labelX = markerSide === "right"
+        ? markerX + labelWidth / 2
+        : markerX + markerSize + gap + labelWidth / 2;
+      ctx.strokeText(marker.label, labelX, markerY + placement.height / 2);
       ctx.fillStyle = "#fff";
-      ctx.fillText(p.label, p.x, p.y - 50);
-    }
+      ctx.fillText(marker.label, labelX, markerY + placement.height / 2);
+      const shapeX = markerSide === "right" ? markerX + labelWidth + gap : markerX;
+      const shapeY = markerY + (placement.height - markerSize) / 2;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = marker.outline;
+      ctx.fillStyle = marker.fill;
+      if (marker.shape === "circle") {
+        ctx.beginPath(); ctx.arc(shapeX + markerSize / 2, shapeY + markerSize / 2, markerSize / 2 - 1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      } else {
+        ctx.beginPath(); ctx.moveTo(shapeX + markerSize / 2, shapeY + 1); ctx.lineTo(shapeX + markerSize - 1, shapeY + markerSize - 1); ctx.lineTo(shapeX + 1, shapeY + markerSize - 1); ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+      drawnGroups.push({ x: markerX, y: markerY, width: placement.width, height: placement.height });
+    });
   }
 
   // Level banner shown briefly at the start of each level.
