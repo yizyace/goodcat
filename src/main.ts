@@ -12,6 +12,7 @@ import { readSoundMutedPreference, writeSoundMutedPreference, shouldToggleMute, 
 import { adjustAudioVolume, readAudioVolumeLevels, writeAudioVolumeLevels, type AudioChannel } from "./audioVolumePreference";
 import { subscribeToMotionPreference, type MotionPreference } from "./reducedMotion";
 import { createLowFlashPreference } from "./lowFlash";
+import { createHighContrastPreference } from "./highContrast";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
@@ -172,6 +173,7 @@ type Particle = Vec & {
 
 let state: GameState = "mode-select";
 const lowFlash = createLowFlashPreference();
+const highContrast = createHighContrastPreference();
 let headerFeedback = "";
 let headerFeedbackUntil = 0;
 let muted = readSoundMutedPreference();
@@ -380,7 +382,14 @@ const volumeKeys = new Set(["j", "k", "u", "i"]);
 window.addEventListener("keydown", (e) => {
   const target = e.target;
   const editing = state === "score-entry" || (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
-  if (lowFlash.toggle(state === "mode-select" ? "title" : state === "character-select" ? "picker" : pauseController.paused ? "paused" : state === "playing" ? "playing" : "other", e)) {
+  const preferenceScreen = state === "mode-select" ? "title" : state === "character-select" ? "picker" : pauseController.paused ? "paused" : state === "playing" ? "playing" : "other";
+  if (highContrast.toggle(preferenceScreen, e)) {
+    headerFeedback = `High Contrast ${highContrast.enabled ? "On" : "Off"}`;
+    headerFeedbackUntil = performance.now() + 1800;
+    if (state === "mode-select" && !themeMusic) ensureThemeMusic();
+    e.preventDefault(); return;
+  }
+  if (lowFlash.toggle(preferenceScreen, e)) {
     headerFeedback = `Low Flash ${lowFlash.enabled ? "On" : "Off"}`;
     headerFeedbackUntil = performance.now() + 1800;
     if (state === "mode-select" && !themeMusic) ensureThemeMusic();
@@ -1693,7 +1702,7 @@ function renderPauseOverlay(): void {
   ctx.textBaseline = "middle";
   ctx.fillStyle = "rgba(12, 18, 42, 0.96)";
   ctx.beginPath();
-  ctx.roundRect(W / 2 - 210, H / 2 - 110, 420, 220, 20);
+  ctx.roundRect(W / 2 - 210, H / 2 - 145, 420, 290, 20);
   ctx.fill();
   if (pauseCountdown !== null) {
     ctx.font = "bold 96px system-ui, sans-serif";
@@ -1714,7 +1723,8 @@ function renderPauseOverlay(): void {
     ctx.fillText(pauseController.confirmingRestart ? "Restart? Enter: yes   Escape: cancel" : pauseController.confirmingReturnToTitle ? "Return to title? Enter: yes   Escape: cancel" : "P: resume   C: countdown   R: restart   T: title", W / 2, H / 2 + 52);
     ctx.font = "bold 17px system-ui, sans-serif"; ctx.fillStyle = "#fff";
     ctx.fillText(`Music ${volumeLevels.music}% (J/K) · Effects ${volumeLevels.effects}% (U/I)`, W / 2, H / 2 + 75);
-    ctx.fillText(`Low Flash ${lowFlash.enabled ? "On" : "Off"} (F)`, W / 2, H / 2 + 95);
+    ctx.fillText(`High Contrast ${highContrast.enabled ? "On" : "Off"} (V)`, W / 2, H / 2 + 95);
+    ctx.fillText(`Low Flash ${lowFlash.enabled ? "On" : "Off"} (F)`, W / 2, H / 2 + 117);
   }
   ctx.restore();
 }
@@ -1931,7 +1941,7 @@ function renderModeSelect(): void {
   ctx.fillText("H  ·  KEYBOARD GUIDE", W / 2, H - 96);
   drawVolumeStatus();
   ctx.fillStyle = "#fff"; ctx.font = "bold 16px system-ui";
-  ctx.fillText(`Low Flash ${lowFlash.enabled ? "On" : "Off"} (F)`, W / 2, H - 42);
+  ctx.fillText(`High Contrast ${highContrast.enabled ? "On" : "Off"} (V)   ·   Low Flash ${lowFlash.enabled ? "On" : "Off"} (F)`, W / 2, H - 42);
 }
 
 function drawVolumeStatus(): void {
@@ -2648,6 +2658,7 @@ function drawHero(h: Hero): void {
   ctx.translate(h.x, h.y);
   const size = heroSizeMultiplier(h);
   if (size !== 1) ctx.scale(size, size);
+  if (highContrast.enabled) drawContrastContours({ kind: "rounded", x: -30, y: -31, width: 60, height: 55, radius: 20 });
   drawHeroBody(h.character, h.facing, motionPreference === "full" ? Math.sin(h.bounce) * 2 : 0);
   ctx.restore();
 }
@@ -2683,6 +2694,7 @@ function drawKitten(k: Kitten): void {
   ctx.translate(k.x, k.y + bob);
   ctx.scale(facing, 1);
   ctx.scale(1.45, 1.45);
+  if (highContrast.enabled) drawContrastContours({ kind: "rounded", x: -20, y: -19, width: 40, height: 39, radius: 14 });
 
   ctx.fillStyle = k.color;
   ctx.beginPath();
@@ -2879,6 +2891,7 @@ function drawPowerUp(p: PowerUp): void {
   const pulse = lowFlash.enabled ? 1 : 1 + Math.sin(t) * 0.12;
   const cx = p.x;
   const cy = p.y + (lowFlash.enabled ? 0 : Math.sin(t * 0.7) * 4);
+  if (highContrast.enabled) drawContrastContours({ kind: "circle", x: cx, y: cy, radius: 16 });
 
   // Outer halo.
   const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, 44 * pulse);
@@ -2920,6 +2933,21 @@ function drawPowerUp(p: PowerUp): void {
     ctx.strokeStyle = "#fff8d8"; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(cx, cy, 16, 0, Math.PI * 2); ctx.stroke();
   }
+}
+
+type ContrastContour = { kind: "rounded"; x: number; y: number; width: number; height: number; radius: number } | { kind: "circle"; x: number; y: number; radius: number };
+function drawContrastContours(shape: ContrastContour): void {
+  ctx.save(); ctx.lineJoin = "round";
+  if (shape.kind === "circle") {
+    for (const contour of [{ color: "#111827", radius: shape.radius + 5, width: 1.5 }, { color: "#fff", radius: shape.radius + 2, width: 1.5 }]) {
+      ctx.strokeStyle = contour.color; ctx.lineWidth = contour.width; ctx.beginPath(); ctx.arc(shape.x, shape.y, contour.radius, 0, Math.PI * 2); ctx.stroke();
+    }
+  } else {
+    for (const contour of [{ color: "#111827", expand: 2, width: 4 }, { color: "#fff", expand: 0, width: 2 }]) {
+      ctx.strokeStyle = contour.color; ctx.lineWidth = contour.width; ctx.beginPath(); ctx.roundRect(shape.x - contour.expand, shape.y - contour.expand, shape.width + contour.expand * 2, shape.height + contour.expand * 2, shape.radius + contour.expand); ctx.stroke();
+    }
+  }
+  ctx.restore();
 }
 
 const TRAIL_COLORS = ["#ff7ab8", "#ffd166", "#fff3a3", "#7ec8ff", "#cdb6ff"];
