@@ -1,6 +1,6 @@
 export type PauseKeyEvent = { key: string; repeat?: boolean; preventDefault(): void };
 
-export function createPauseController({ onChange }: { onChange: (paused: boolean) => void }) {
+export function createPauseController({ onChange, onBlur }: { onChange: (paused: boolean) => void; onBlur?: () => void }) {
   let paused = false;
   let pHeld = false;
   return {
@@ -15,6 +15,11 @@ export function createPauseController({ onChange }: { onChange: (paused: boolean
     },
     handleKeyUp(event: { key: string }) {
       if (event.key.toLowerCase() === "p") pHeld = false;
+    },
+    handleBlur() {
+      onBlur?.();
+      pHeld = false;
+      if (!paused) { paused = true; onChange(true); }
     },
     reset() { paused = false; pHeld = false; onChange(false); },
   };
