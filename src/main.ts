@@ -1,5 +1,6 @@
 // Super Kitties — Kitty Rescue
 // 1- or 2-player canvas game. Pick a hero, chase the wandering kittens, save them all.
+import { ARROW_CONTROLS, CHARACTERS, GAMEPLAY_TIMING, rescueKittensInRadius, selectCharacter, WASD_CONTROLS, type Character, type Controls } from "./gameplay";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
@@ -18,25 +19,6 @@ type GameState =
   | "playing"
   | "intermission"
   | "score-entry";
-
-type Character = {
-  id: string;
-  name: string;
-  fur: string;
-  suit: string;
-  mask: string;
-  cape: string;
-  emblem: string;
-  innerEar: string;
-  whisker: string;
-};
-
-type Controls = {
-  up: string[];
-  down: string[];
-  left: string[];
-  right: string[];
-};
 
 type Kitten = Vec & {
   vx: number;
@@ -125,6 +107,7 @@ type SparksPigsPower = {
   pigs: Pig[];
 };
 type ActivePower =
+  | { kind: "moonlight"; endsAt: number }
   | BitsyTrailPower
   | GinnyClawsPower
   | BuddyGrowPower
@@ -145,66 +128,6 @@ type Particle = Vec & {
 };
 
 // --- Characters ----------------------------------------------------------
-
-const CHARACTERS: Character[] = [
-  {
-    id: "sparks",
-    name: "SPARKS",
-    fur: "#ffe066",
-    suit: "#7e57c2",
-    mask: "#ffd54f",
-    cape: "#5e35b1",
-    emblem: "#ffd54f",
-    innerEar: "#ffaecd",
-    whisker: "rgba(0,0,0,0.45)",
-  },
-  {
-    id: "ginny",
-    name: "GINNY",
-    fur: "#ffb066",
-    suit: "#ec407a",
-    mask: "#ff8fb1",
-    cape: "#c2185b",
-    emblem: "#ffffff",
-    innerEar: "#ffaecd",
-    whisker: "rgba(0,0,0,0.45)",
-  },
-  {
-    id: "buddy",
-    name: "BUDDY",
-    fur: "#ffe0b3",
-    suit: "#ff7043",
-    mask: "#ff5722",
-    cape: "#e64a19",
-    emblem: "#ffeb3b",
-    innerEar: "#ffaecd",
-    whisker: "rgba(0,0,0,0.45)",
-  },
-  {
-    id: "bitsy",
-    name: "BITSY",
-    fur: "#ffffff",
-    suit: "#26c6da",
-    mask: "#00acc1",
-    cape: "#0097a7",
-    emblem: "#ffffff",
-    innerEar: "#ffaecd",
-    whisker: "rgba(70,70,70,0.7)",
-  },
-];
-
-const ARROW_CONTROLS: Controls = {
-  up: ["arrowup"],
-  down: ["arrowdown"],
-  left: ["arrowleft"],
-  right: ["arrowright"],
-};
-const WASD_CONTROLS: Controls = {
-  up: ["w"],
-  down: ["s"],
-  left: ["a"],
-  right: ["d"],
-};
 
 // --- State ---------------------------------------------------------------
 
@@ -268,9 +191,9 @@ const SCOREBOARD_LIMIT = 10;
 
 const powerUps: PowerUp[] = [];
 let nextPowerUpSpawnTime = 0;
-const POWERUP_INTERVAL_MS = 30_000;
+const POWERUP_INTERVAL_MS = GAMEPLAY_TIMING.powerUpIntervalMs;
 // Testing: spawn the first orb immediately so we don't wait between iterations.
-const POWERUP_FIRST_DELAY_MS = 0;
+const POWERUP_FIRST_DELAY_MS = GAMEPLAY_TIMING.powerUpFirstDelayMs;
 const POWERUP_PICKUP_RADIUS = 26;
 // 2P mode gets twice as many simultaneous orbs and twice the spawn frequency.
 function powerUpCap(): number {
@@ -670,6 +593,7 @@ function heroSpeedMultiplier(h: Hero): number {
     case "sparks-pigs": return 1.5;
     case "ginny-claws": return 1.25;
     case "buddy-grow": return 1.25;
+    case "moonlight": return 1;
   }
 }
 function heroSizeMultiplier(h: Hero): number {
@@ -740,6 +664,19 @@ function checkLevelComplete(): void {
 
 function activatePower(p: Hero): void {
   const now = performance.now();
+  if (p.character.id === "luna") {
+    p.activePower = { kind: "moonlight", endsAt: now + GAMEPLAY_TIMING.moonlightDurationMs };
+    playOneShot(sparksPowerupUrl);
+    const rescued = rescueKittensInRadius(p, kittens);
+    for (const k of rescued) {
+      const kitten = k as Kitten;
+      awardPoints(pointsForKitten(kitten, now), kitten.x, kitten.y);
+      rescueChime();
+      emitRescueBurst(kitten.x, kitten.y);
+    }
+    if (rescued.length) checkLevelComplete();
+    return;
+  }
   switch (p.character.id) {
     case "bitsy":
       p.activePower = { kind: "bitsy-trail", endsAt: now + BITSY_DURATION_MS, trail: [] };
@@ -911,24 +848,23 @@ function updateCharSelect(): void {
     let next = charSelectIdx;
     for (let i = 0; i < CHARACTERS.length; i++) {
       next = (next + dir + CHARACTERS.length) % CHARACTERS.length;
-      if (!isCharTaken(next)) break;
+      if (selectCharacter(mode, charSelectingPlayer === 0 ? 1 : 2, next, p1Char ? [p1Char] : [])) break;
     }
     charSelectIdx = next;
   }
   if (consumeJust("enter") || consumeJust(" ")) {
-    if (isCharTaken(charSelectIdx)) return;
+    const selection = selectCharacter(mode, charSelectingPlayer === 0 ? 1 : 2, charSelectIdx, p1Char ? [p1Char] : []);
+    if (!selection) return;
     if (charSelectingPlayer === 0) {
-      p1Char = CHARACTERS[charSelectIdx];
+      p1Char = selection.selected;
       if (mode === 2) {
         charSelectingPlayer = 1;
-        let next = (charSelectIdx + 1) % CHARACTERS.length;
-        while (CHARACTERS[next] === p1Char) next = (next + 1) % CHARACTERS.length;
-        charSelectIdx = next;
+        charSelectIdx = selection.nextIndex;
       } else {
         startGame();
       }
     } else {
-      p2Char = CHARACTERS[charSelectIdx];
+      p2Char = selection.selected;
       startGame();
     }
   }
@@ -1783,10 +1719,10 @@ function renderCharSelect(): void {
   ctx.font = "bold 36px system-ui";
   ctx.fillText(`PLAYER ${charSelectingPlayer + 1} — Choose your hero!`, W / 2, 70);
 
-  const cardW = 180;
-  const cardH = 280;
-  const gap = 24;
-  const totalW = cardW * 4 + gap * 3;
+  const cardW = 150;
+  const cardH = 260;
+  const gap = 14;
+  const totalW = cardW * 5 + gap * 4;
   const startX = (W - totalW) / 2;
   const cardY = (H - cardH) / 2 + 30;
 
@@ -2891,6 +2827,12 @@ function drawHeroAura(h: Hero): void {
   let glowAlpha: number;
   let pulseAmp = 0.08;
   switch (h.activePower.kind) {
+    case "moonlight":
+      baseR = 56;
+      color = "190, 210, 255";
+      glowAlpha = 0.55;
+      pulseAmp = 0.28;
+      break;
     case "bitsy-trail":
       baseR = 32;
       color = "180, 240, 255";
