@@ -5,6 +5,7 @@ import { createPauseController } from "./game/pause";
 import { handleGuideKey } from "./keyboardGuide";
 import { getSelectionMovementHint } from "./selectionMovementHint";
 import { getHeroPowerDescriptionById } from "./heroPowerDescription";
+import { chooseRandomAvailableHero } from "./randomHeroSelection";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
@@ -911,6 +912,9 @@ function updateCharSelect(): void {
       state = "mode-select";
     }
     return;
+  }
+  if (consumeJust("r")) {
+    charSelectIdx = chooseRandomAvailableHero({ characters: CHARACTERS, currentIndex: charSelectIdx, picked: p1Char ? [p1Char] : [], randomValue: Math.random() }).index;
   }
   let dir = 0;
   if (consumeJust("arrowright") || consumeJust("d")) dir = 1;
@@ -1856,7 +1860,7 @@ function renderCharSelect(): void {
   const hint = getSelectionMovementHint(mode === 1 ? "solo" : charSelectingPlayer === 0 ? "coop-first" : "coop-second");
   ctx.fillStyle = "#fff";
   ctx.font = "bold 22px system-ui";
-  ctx.fillText(`${hint.text} (${hint.keys.join(" ")})`, W / 2, 116);
+  ctx.fillText(`${hint.text} (${hint.keys.join(" ")}) · R random`, W / 2, 116);
   ctx.font = "bold 18px system-ui";
   ctx.fillText(getHeroPowerDescriptionById(CHARACTERS[charSelectIdx].id), W / 2, 148);
 
