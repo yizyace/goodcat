@@ -6,6 +6,7 @@ import { handleGuideKey } from "./keyboardGuide";
 import { getSelectionMovementHint } from "./selectionMovementHint";
 import { getHeroPowerDescriptionById } from "./heroPowerDescription";
 import { chooseRandomAvailableHero } from "./randomHeroSelection";
+import { RandomHeroUndo } from "./randomHeroUndo";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
@@ -167,6 +168,7 @@ let modeSelectIdx: 0 | 1 = 0;
 let guideOpen = false;
 let charSelectIdx = 0;
 let charSelectingPlayer = 0;
+const randomUndo = new RandomHeroUndo();
 let p1Char: Character | null = null;
 let p2Char: Character | null = null;
 
@@ -891,6 +893,7 @@ function updateModeSelect(): void {
     state = "character-select";
     charSelectingPlayer = 0;
     charSelectIdx = 0;
+    randomUndo.clear();
     p1Char = null;
     p2Char = null;
   }
@@ -902,6 +905,12 @@ function isCharTaken(idx: number): boolean {
 
 function updateCharSelect(): void {
   if (consumeJust("escape")) {
+    const restoredIndex = randomUndo.undo(charSelectingPlayer);
+    if (restoredIndex !== null) {
+      charSelectIdx = restoredIndex;
+      return;
+    }
+    randomUndo.clear();
     if (charSelectingPlayer === 1 && p1Char) {
       // Back to P1 pick, restoring P1's previous selection.
       const prevIdx = CHARACTERS.indexOf(p1Char);
@@ -914,12 +923,14 @@ function updateCharSelect(): void {
     return;
   }
   if (consumeJust("r")) {
+    randomUndo.roll(charSelectingPlayer, charSelectIdx);
     charSelectIdx = chooseRandomAvailableHero({ characters: CHARACTERS, currentIndex: charSelectIdx, picked: p1Char ? [p1Char] : [], randomValue: Math.random() }).index;
   }
   let dir = 0;
   if (consumeJust("arrowright") || consumeJust("d")) dir = 1;
   else if (consumeJust("arrowleft") || consumeJust("a")) dir = -1;
   if (dir !== 0) {
+    randomUndo.clear();
     let next = charSelectIdx;
     for (let i = 0; i < CHARACTERS.length; i++) {
       next = (next + dir + CHARACTERS.length) % CHARACTERS.length;
@@ -928,6 +939,7 @@ function updateCharSelect(): void {
     charSelectIdx = next;
   }
   if (consumeJust("enter") || consumeJust(" ")) {
+    randomUndo.clear();
     const selection = selectCharacter(mode, charSelectingPlayer === 0 ? 1 : 2, charSelectIdx, p1Char ? [p1Char] : []);
     if (!selection) return;
     if (charSelectingPlayer === 0) {
