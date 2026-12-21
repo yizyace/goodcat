@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { getHeroPowerDescription, type HeroName } from "../src/heroPowerDescription";
+import { CHARACTERS, type Character } from "../src/gameplay";
+import { getHeroPowerDescription, getHeroPowerDescriptionById, type HeroName } from "../src/heroPowerDescription";
 
 const HEROES: HeroName[] = ["Sparks", "Ginny", "Buddy", "Bitsy", "Luna"];
 
@@ -11,9 +12,26 @@ const EXPECTED: Record<HeroName, string> = {
   Luna: "Moonlight pulse immediately rescues nearby kittens",
 };
 
+const HERO_NAME_BY_ID: Record<Character["id"], HeroName> = {
+  sparks: "Sparks",
+  ginny: "Ginny",
+  buddy: "Buddy",
+  bitsy: "Bitsy",
+  luna: "Luna",
+};
+
 describe("getHeroPowerDescription", () => {
   it.each(HEROES)("returns the approved copy for %s", (hero) => {
     expect(getHeroPowerDescription(hero)).toBe(EXPECTED[hero]);
+  });
+
+  it("returns a description for each actual character id", () => {
+    for (const character of CHARACTERS) {
+      const description = getHeroPowerDescriptionById(character.id);
+      expect(description).toBeDefined();
+      expect(description.length).toBeGreaterThan(0);
+      expect(description).toBe(EXPECTED[HERO_NAME_BY_ID[character.id]]);
+    }
   });
 
   it.each(HEROES)("%s description is a single line, trimmed and non-empty", (hero) => {

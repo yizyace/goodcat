@@ -1,5 +1,5 @@
 export type Character = {
-  id: string;
+  id: "sparks" | "ginny" | "buddy" | "bitsy" | "luna";
   name: string;
   fur: string;
   suit: string;
