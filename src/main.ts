@@ -7,8 +7,9 @@ const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
 const scoreEl = document.getElementById("score")!;
 let pauseOverlay = false;
+let pauseCountdown: number | null = null;
 const gameplayClock = createGameplayClock(() => performance.now());
-const pauseController = createPauseController({ onBlur: () => { keys.clear(); justPressed.clear(); }, onChange: (paused) => {
+const pauseController = createPauseController({ onBlur: () => { keys.clear(); justPressed.clear(); }, onCountdown: (digit) => { pauseCountdown = digit; }, onChange: (paused) => {
   pauseOverlay = paused;
   gameplayClock.setPaused(paused);
 } });
@@ -319,13 +320,14 @@ window.addEventListener("keydown", (e) => {
   // First keypress unlocks audio and starts the looping theme song.
   ensureThemeMusic();
   const k = e.key.toLowerCase();
-  if (pauseController.paused && k !== "p") {
+  if (pauseController.paused && k !== "p" && k !== "c") {
     keys.delete(k);
     justPressed.delete(k);
     if (GAME_KEYS.has(k)) e.preventDefault();
     return;
   }
   if (state === "playing") pauseController.handleKeyDown(e);
+  if (pauseController.countdown !== null) { keys.delete(k); justPressed.delete(k); return; }
   if (!keys.has(k)) justPressed.add(k);
   keys.add(k);
   if (GAME_KEYS.has(k)) e.preventDefault();
@@ -1535,17 +1537,26 @@ function renderPauseOverlay(): void {
   ctx.textBaseline = "middle";
   ctx.fillStyle = "rgba(12, 18, 42, 0.96)";
   ctx.beginPath();
-  ctx.roundRect(W / 2 - 210, H / 2 - 82, 420, 164, 20);
+  ctx.roundRect(W / 2 - 210, H / 2 - 110, 420, 220, 20);
   ctx.fill();
-  ctx.font = "bold 52px system-ui, sans-serif";
-  ctx.lineWidth = 8;
-  ctx.strokeStyle = "#30204f";
-  ctx.strokeText("PAUSED", W / 2, H / 2 - 27);
-  ctx.fillStyle = "#fff";
-  ctx.fillText("PAUSED", W / 2, H / 2 - 27);
-  ctx.font = "bold 20px system-ui, sans-serif";
-  ctx.fillStyle = "#ffe38a";
-  ctx.fillText("Press P to resume", W / 2, H / 2 + 37);
+  if (pauseCountdown !== null) {
+    ctx.font = "bold 96px system-ui, sans-serif";
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = "#000";
+    ctx.strokeText(String(pauseCountdown), W / 2, H / 2 - 8);
+    ctx.fillStyle = "#fff";
+    ctx.fillText(String(pauseCountdown), W / 2, H / 2 - 8);
+  } else {
+    ctx.font = "bold 52px system-ui, sans-serif";
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = "#30204f";
+    ctx.strokeText("PAUSED", W / 2, H / 2 - 34);
+    ctx.fillStyle = "#fff";
+    ctx.fillText("PAUSED", W / 2, H / 2 - 34);
+    ctx.font = "bold 20px system-ui, sans-serif";
+    ctx.fillStyle = "#ffe38a";
+    ctx.fillText("P: resume   C: countdown resume", W / 2, H / 2 + 52);
+  }
   ctx.restore();
 }
 
@@ -2970,10 +2981,14 @@ function drawBuddyBlitzball(h: Hero): void {
 
 // --- Loop ----------------------------------------------------------------
 
-function frame(): void {
+let previousFrameAt: number | null = null;
+function frame(timestamp: number): void {
+  const deltaMs = previousFrameAt === null ? 0 : Math.max(0, timestamp - previousFrameAt);
+  previousFrameAt = timestamp;
+  if (pauseController.countdown !== null) pauseController.advanceCountdown(deltaMs);
   update();
   render();
   requestAnimationFrame(frame);
 }
 
-frame();
+requestAnimationFrame(frame);
