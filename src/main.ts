@@ -1702,7 +1702,7 @@ function renderPauseOverlay(): void {
   ctx.textBaseline = "middle";
   ctx.fillStyle = "rgba(12, 18, 42, 0.96)";
   ctx.beginPath();
-  ctx.roundRect(W / 2 - 210, H / 2 - 110, 420, 220, 20);
+  ctx.roundRect(W / 2 - 210, H / 2 - 145, 420, 290, 20);
   ctx.fill();
   if (pauseCountdown !== null) {
     ctx.font = "bold 96px system-ui, sans-serif";
