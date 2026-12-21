@@ -9,6 +9,7 @@ import { chooseRandomAvailableHero } from "./randomHeroSelection";
 import { RandomHeroUndo } from "./randomHeroUndo";
 import { readPlayerCountPreference, writePlayerCountPreference } from "./playerCountPreference";
 import { readSoundMutedPreference, writeSoundMutedPreference, shouldToggleMute, type SoundController } from "./soundPreference";
+import { adjustAudioVolume, readAudioVolumeLevels, writeAudioVolumeLevels, type AudioChannel } from "./audioVolumePreference";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
@@ -167,6 +168,9 @@ type Particle = Vec & {
 
 let state: GameState = "mode-select";
 let muted = readSoundMutedPreference();
+let volumeLevels = readAudioVolumeLevels();
+let volumeFeedback = "";
+let volumeFeedbackUntil = 0;
 const soundController: SoundController = {
   get muted() { return muted; },
   setMuted(value) {
@@ -174,11 +178,14 @@ const soundController: SoundController = {
     writeSoundMutedPreference(value);
     soundIndicator.textContent = value ? "Sound Off · M" : "Sound On · M";
     for (const media of activeMedia) media.muted = value;
-    if (audioCtx && masterGain) masterGain.gain.setTargetAtTime(value ? 0 : 1, audioCtx.currentTime, 0.02);
+    if (audioCtx && effectsGain) {
+      effectsGain.gain.setTargetAtTime(value ? 0 : volumeLevels.effects / 100, audioCtx.currentTime, 0.02);
+    }
   },
   toggle() { this.setMuted(!muted); return muted; },
 };
 const activeMedia = new Set<HTMLAudioElement>();
+const mediaSourceLevels = new WeakMap<HTMLAudioElement, { channel: AudioChannel; level: number }>();
 function trackMedia(media: HTMLAudioElement): void {
   activeMedia.add(media);
   media.addEventListener("ended", () => activeMedia.delete(media), { once: true });
@@ -362,6 +369,7 @@ const GAME_KEYS = new Set([
   "w", "a", "s", "d",
   "enter", " ", "1", "2", "escape",
 ]);
+const volumeKeys = new Set(["j", "k", "u", "i"]);
 window.addEventListener("keydown", (e) => {
   const target = e.target;
   const editing = state === "score-entry" || (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
@@ -372,9 +380,23 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();
     return;
   }
+  const k = e.key.toLowerCase();
+  if (volumeKeys.has(k)) {
+    if (editing) return;
+    if (!e.repeat && !volumeKeysHeld.has(k)) {
+      volumeKeysHeld.add(k);
+      const channel: AudioChannel = k === "j" || k === "k" ? "music" : "effects";
+      volumeLevels = adjustAudioVolume(volumeLevels, channel, k === "j" || k === "u" ? -10 : 10);
+      writeAudioVolumeLevels(volumeLevels);
+      updateAudioLevels();
+      volumeFeedback = `${channel === "music" ? "Music" : "Effects"} ${volumeLevels[channel]}%`;
+      volumeFeedbackUntil = performance.now() + 1400;
+    }
+    if (state === "mode-select" && !themeMusic) ensureThemeMusic();
+    e.preventDefault(); return;
+  }
   // First keypress unlocks audio and starts the looping theme song.
   ensureThemeMusic();
-  const k = e.key.toLowerCase();
   if (guideOpen || state === "mode-select") {
     const guideResult = handleGuideKey({
       screen: guideOpen ? "guide" : "title",
@@ -404,8 +426,10 @@ window.addEventListener("keydown", (e) => {
   keys.add(k);
   if (GAME_KEYS.has(k)) e.preventDefault();
 });
-window.addEventListener("keyup", (e) => { keys.delete(e.key.toLowerCase()); pauseController.handleKeyUp(e); });
+const volumeKeysHeld = new Set<string>();
+window.addEventListener("keyup", (e) => { keys.delete(e.key.toLowerCase()); volumeKeysHeld.delete(e.key.toLowerCase()); pauseController.handleKeyUp(e); });
 window.addEventListener("blur", () => {
+  volumeKeysHeld.clear();
   if (state !== "playing") return;
   pauseController.handleBlur();
 });
@@ -472,9 +496,9 @@ let themeMusic: HTMLAudioElement | null = null;
 function ensureThemeMusic(): void {
   if (themeMusic) return;
   const a = new Audio(themeSongUrl);
-  trackMedia(a); a.muted = muted;
+  trackMedia(a); mediaSourceLevels.set(a, { channel: "music", level: THEME_VOLUME }); a.muted = muted;
   a.loop = true;
-  a.volume = THEME_VOLUME;
+  a.volume = THEME_VOLUME * volumeLevels.music / 100;
   // Browsers block autoplay until user gesture; the first keydown calls this.
   a.play().catch(() => {});
   themeMusic = a;
@@ -490,14 +514,14 @@ function resumeThemeMusic(): void {
 
 function playOneShot(src: string, volume = POWERUP_VOLUME): void {
   const a = new Audio(src);
-  trackMedia(a); a.muted = muted;
-  a.volume = volume;
+  trackMedia(a); mediaSourceLevels.set(a, { channel: "effects", level: volume }); a.muted = muted;
+  a.volume = volume * volumeLevels.effects / 100;
   a.play().catch(() => { activeMedia.delete(a); });
 }
 function startLoopAudio(src: string, volume = POWER_LOOP_VOLUME): HTMLAudioElement {
   const a = new Audio(src);
-  trackMedia(a); a.muted = muted;
-  a.volume = volume;
+  trackMedia(a); mediaSourceLevels.set(a, { channel: "effects", level: volume }); a.muted = muted;
+  a.volume = volume * volumeLevels.effects / 100;
   a.loop = true;
   a.play().catch(() => { activeMedia.delete(a); });
   return a;
@@ -514,13 +538,22 @@ function stopLoopAudio(a: HTMLAudioElement | null): void {
 }
 
 let audioCtx: AudioContext | null = null;
-let masterGain: GainNode | null = null;
+let effectsGain: GainNode | null = null;
+function updateAudioLevels(): void {
+  for (const media of activeMedia) {
+    const source = mediaSourceLevels.get(media);
+    if (source) media.volume = source.level * volumeLevels[source.channel] / 100;
+  }
+  if (audioCtx && effectsGain) {
+    effectsGain.gain.setTargetAtTime(muted ? 0 : volumeLevels.effects / 100, audioCtx.currentTime, 0.02);
+  }
+}
 function audio(): AudioContext {
   if (!audioCtx) {
     audioCtx = new AudioContext();
-    masterGain = audioCtx.createGain();
-    masterGain.gain.value = muted ? 0 : 1;
-    masterGain.connect(audioCtx.destination);
+    effectsGain = audioCtx.createGain();
+    effectsGain.gain.value = muted ? 0 : volumeLevels.effects / 100;
+    effectsGain.connect(audioCtx.destination);
   }
   return audioCtx;
 }
@@ -536,7 +569,7 @@ function blip(freq: number, dur: number, type: OscillatorType = "sine", gain = 0
     g.gain.setValueAtTime(gain, a.currentTime);
     g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + dur);
     o.connect(g);
-    g.connect(masterGain!);
+    g.connect(effectsGain!);
     o.start();
     o.stop(a.currentTime + dur);
   } catch {
@@ -583,7 +616,7 @@ function startBeamSound(): void {
     osc1.connect(filter);
     osc2.connect(filter);
     filter.connect(mainGain);
-    mainGain.connect(masterGain!);
+    mainGain.connect(effectsGain!);
     osc1.start();
     osc2.start();
     lfo.start();
@@ -1623,6 +1656,9 @@ function emitBossCaughtBurst(x: number, y: number): void {
 // --- Render --------------------------------------------------------------
 
 function render(): void {
+  const titleEl = document.getElementById("title");
+  const titleText = performance.now() < volumeFeedbackUntil ? volumeFeedback : "Super Kitties 🦸‍♀️";
+  if (titleEl && titleEl.textContent !== titleText) titleEl.textContent = titleText;
   if (state === "mode-select") renderModeSelect();
   else if (state === "character-select") renderCharSelect();
   else if (state === "intermission") {
@@ -1660,6 +1696,9 @@ function renderPauseOverlay(): void {
     ctx.font = "bold 20px system-ui, sans-serif";
     ctx.fillStyle = "#ffe38a";
     ctx.fillText(pauseController.confirmingRestart ? "Restart? Enter: yes   Escape: cancel" : pauseController.confirmingReturnToTitle ? "Return to title? Enter: yes   Escape: cancel" : "P: resume   C: countdown   R: restart   T: title", W / 2, H / 2 + 52);
+    ctx.font = "bold 17px system-ui, sans-serif"; ctx.fillStyle = "#fff";
+    const feedback = performance.now() < volumeFeedbackUntil ? ` · ${volumeFeedback}` : "";
+    ctx.fillText(`Music ${volumeLevels.music}% (J/K) · Effects ${volumeLevels.effects}% (U/I)${feedback}`, W / 2, H / 2 + 82);
   }
   ctx.restore();
 }
@@ -1874,6 +1913,15 @@ function renderModeSelect(): void {
   // Keep both canvas prompts above the fixed DOM footer, including when #help wraps.
   ctx.fillText("← → to choose  ·  ENTER to continue", W / 2, H - 132);
   ctx.fillText("H  ·  KEYBOARD GUIDE", W / 2, H - 96);
+  drawVolumeStatus();
+}
+
+function drawVolumeStatus(): void {
+  ctx.save(); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.font = "bold 16px system-ui"; ctx.fillStyle = "#fff";
+  const feedback = performance.now() < volumeFeedbackUntil ? ` · ${volumeFeedback}` : "";
+  ctx.fillText(`Music ${volumeLevels.music}% (J/K)   Effects ${volumeLevels.effects}% (U/I)${feedback}`, W / 2, H - 66);
+  ctx.restore();
 }
 
 function drawKeyboardGuide(): void {
@@ -1976,6 +2024,7 @@ function renderCharSelect(): void {
   ctx.font = "20px system-ui";
   ctx.fillStyle = "#ffe08a";
   ctx.fillText("Menu navigation: ← → choose · ENTER lock in · ESC back", W / 2, H - 96);
+  drawVolumeStatus();
 }
 
 function renderPlaying(): void {
