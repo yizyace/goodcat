@@ -14,8 +14,27 @@ import { subscribeToMotionPreference, type MotionPreference } from "./reducedMot
 import { createLowFlashPreference } from "./lowFlash";
 import { createHighContrastPreference } from "./highContrast";
 import { PLAYER_MARKERS, placePlayerMarker } from "./playerMarker";
+import { computeLayout } from "./layout";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
+const app = document.getElementById("app")!;
+function updateResponsiveLayout(): void {
+  const narrow = innerWidth < 701;
+  const help = document.getElementById("help")!;
+  const titleBand = document.getElementById("small-title")!;
+  const statusBand = document.getElementById("small-status")!;
+  const above = narrow ? Math.ceil(titleBand.getBoundingClientRect().bottom + statusBand.getBoundingClientRect().height + 8) : 44;
+  const below = narrow ? Math.ceil(help.getBoundingClientRect().height + 8) : 48;
+  const r = computeLayout({ viewportWidth: innerWidth, viewportHeight: innerHeight, canvasWidth: canvas.width, canvasHeight: canvas.height, spaceAbove: above, spaceBelow: below, desktopThreshold: 700 });
+  app.style.inset = `${above}px 0 ${below}px`;
+  if (narrow) { document.documentElement.style.setProperty("--header-top", "4px"); document.documentElement.style.setProperty("--status-top", `${Math.ceil(titleBand.getBoundingClientRect().bottom + 2)}px`); }
+  canvas.style.width = `${r.canvasCssWidth}px`;
+  canvas.style.height = `${r.canvasCssHeight}px`;
+}
+window.addEventListener("resize", updateResponsiveLayout);
+window.addEventListener("orientationchange", updateResponsiveLayout);
+window.addEventListener("resize", () => requestAnimationFrame(updateResponsiveLayout));
+updateResponsiveLayout();
 const ctx = canvas.getContext("2d")!;
 const scoreEl = document.getElementById("score")!;
 const soundIndicator = document.getElementById("sound-indicator")!;
@@ -1685,6 +1704,13 @@ function render(): void {
   const titleEl = document.getElementById("title");
   const titleText = performance.now() < headerFeedbackUntil ? headerFeedback : "Super Kitties 🦸‍♀️";
   if (titleEl && titleEl.textContent !== titleText) titleEl.textContent = titleText;
+  const smallTitle = document.getElementById("small-title");
+  const smallStatus = document.getElementById("small-status");
+  const titleHint = `${titleText} · ${state === "mode-select" ? "←/→ players · Enter play · H guide" : state === "character-select" ? "←/→ choose · Enter confirm · H guide" : pauseOverlay ? "P resume · C countdown · R restart · T title" : "P pause · H guide"}`;
+  const statusHint = `${volumeFeedback && performance.now() < volumeFeedbackUntil ? volumeFeedback : `Music ${volumeLevels.music}% (J/K) · Effects ${volumeLevels.effects}% (U/I)`} · V contrast ${highContrast.enabled ? "On" : "Off"} · F low flash ${lowFlash.enabled ? "On" : "Off"} · M sound ${muted ? "Off" : "On"}`;
+  if (smallTitle && smallTitle.textContent !== titleHint) smallTitle.textContent = titleHint;
+  if (smallStatus && smallStatus.textContent !== statusHint) smallStatus.textContent = statusHint;
+  if (innerWidth < 701 && (smallTitle?.textContent === titleHint || smallStatus?.textContent === statusHint)) updateResponsiveLayout();
   if (state === "mode-select") renderModeSelect();
   else if (state === "character-select") renderCharSelect();
   else if (state === "intermission") {
