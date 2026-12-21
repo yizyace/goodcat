@@ -1,0 +1,80 @@
+import { describe, it, expect } from 'vitest';
+import { computeLayout, type LayoutInput } from '../src/layout';
+
+const base: LayoutInput = {
+  viewportWidth: 960, viewportHeight: 640, canvasWidth: 960, canvasHeight: 640,
+  spaceAbove: 0, spaceBelow: 0, desktopThreshold: 700,
+};
+const L = (o: Partial<LayoutInput>) => computeLayout({ ...base, ...o });
+
+describe('computeLayout', () => {
+  it('320x568 scales to 1/3 with outside hints', () => {
+    const r = L({ viewportWidth: 320, viewportHeight: 568 });
+    expect(r.scale).toBeCloseTo(1 / 3, 10);
+    expect(r.canvasCssWidth).toBeCloseTo(320, 8);
+    expect(r.canvasCssHeight).toBeCloseTo(640 / 3, 8);
+    expect(r.hintMode).toBe('outside');
+  });
+  it('568x320 landscape scales to 0.5 (480x320)', () => {
+    const r = L({ viewportWidth: 568, viewportHeight: 320 });
+    expect(r.scale).toBe(0.5);
+    expect(r.canvasCssWidth).toBe(480);
+    expect(r.canvasCssHeight).toBe(320);
+    expect(r.hintMode).toBe('outside');
+  });
+  it('surrounding space lowers scale deterministically', () => {
+    const r = L({ viewportWidth: 568, viewportHeight: 320, spaceAbove: 24, spaceBelow: 40 });
+    expect(r.scale).toBeCloseTo(0.4, 10);
+    expect(r.canvasCssWidth).toBeCloseTo(384, 8);
+    expect(r.canvasCssHeight).toBeCloseTo(256, 8);
+  });
+  it('desktop 960x640 and 800x600 keep inside hints', () => {
+    const a = L({});
+    expect(a.scale).toBe(1);
+    expect(a.canvasCssWidth).toBe(960);
+    expect(a.canvasCssHeight).toBe(640);
+    expect(a.hintMode).toBe('inside');
+    const b = L({ viewportWidth: 800, viewportHeight: 600 });
+    expect(b.hintMode).toBe('inside');
+    expect(b.scale).toBeCloseTo(800 / 960, 10);
+  });
+  it('never upscales', () => {
+    expect(L({ viewportWidth: 3000, viewportHeight: 3000 }).scale).toBe(1);
+  });
+  it('390x844 and 430x932 are width-limited and outside', () => {
+    const a = L({ viewportWidth: 390, viewportHeight: 844 });
+    expect(a.scale).toBeCloseTo(390 / 960, 10);
+    expect(a.hintMode).toBe('outside');
+    const b = L({ viewportWidth: 430, viewportHeight: 932 });
+    expect(b.scale).toBeCloseTo(430 / 960, 10);
+    expect(b.hintMode).toBe('outside');
+  });
+  it('zero or negative usable height gives scale 0', () => {
+    expect(L({ viewportHeight: 100, spaceAbove: 60, spaceBelow: 40 }).scale).toBe(0);
+    const r = L({ viewportHeight: 100, spaceAbove: 80, spaceBelow: 80 });
+    expect(r.scale).toBe(0);
+    expect(r.canvasCssWidth).toBe(0);
+    expect(r.canvasCssHeight).toBe(0);
+  });
+  it('desktop threshold boundary: equal is inside, below is outside', () => {
+    expect(L({ viewportWidth: 700 }).hintMode).toBe('inside');
+    expect(L({ viewportWidth: 699 }).hintMode).toBe('outside');
+  });
+  it('hint font is at least 13 CSS px in outside mode', () => {
+    for (const [w, h] of [[320, 568], [390, 844], [430, 932], [568, 320]]) {
+      const r = L({ viewportWidth: w, viewportHeight: h });
+      expect(r.hintMode).toBe('outside');
+      expect(r.hintFontSize).toBeGreaterThanOrEqual(13);
+    }
+  });
+  it('is pure and reflows when inputs change (orientation)', () => {
+    const p = L({ viewportWidth: 320, viewportHeight: 568 });
+    const land = L({ viewportWidth: 568, viewportHeight: 320 });
+    expect(land.scale).toBeGreaterThan(p.scale);
+    expect(L({ viewportWidth: 320, viewportHeight: 568 })).toEqual(p);
+  });
+  it('preserves canvas aspect ratio', () => {
+    const r = L({ viewportWidth: 390, viewportHeight: 844 });
+    expect(r.canvasCssWidth / r.canvasCssHeight).toBeCloseTo(1.5, 10);
+  });
+});

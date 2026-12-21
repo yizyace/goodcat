@@ -69,6 +69,8 @@
         box-sizing: border-box;
         text-align: center;
         white-space: normal;
+        z-index: 3;
+        line-height: 1.25;
       }
       #sound-indicator {
         position: fixed;
@@ -84,11 +86,25 @@
         text-shadow: 1px 1px #000;
         pointer-events: none;
       }
-      @media (max-width: 520px) {
-        #title { display: block; left: 50%; top: 8px; transform: translateX(-50%); max-width: 42vw; overflow: hidden; white-space: nowrap; font-size: 13px; text-align: center; }
+      @media (max-width: 700px) {
+        #title { display: none; }
         #hud { font-size: 13px; left: 8px; }
-        #sound-indicator { right: 8px; font-size: 12px; padding: 4px 6px; }
-        #help { font-size: 14px; padding: 5px 10px; }
+        #sound-indicator { right: 8px; font-size: 13px; padding: 4px 6px; }
+        #help { font-size: 13px; padding: 4px 6px; bottom: 2px; width: calc(100vw - 12px); }
+      }
+      #small-title, #small-status { display:none; }
+      @media (max-width: 700px) {
+        #small-title, #small-status { display:block; position:fixed; left:6px; right:6px; z-index:4; font-size:13px; line-height:16px; text-align:center; background:#2a1d4a; }
+        #small-title { top:var(--header-top, 24px); }
+        #small-status { top:var(--status-top, 40px); }
+        #app { inset: var(--app-top, 56px) 0 var(--app-bottom, 60px); }
+        #hud { top:4px; max-width:45vw; white-space:nowrap; }
+        #title { display:none; }
+        #sound-indicator { top:4px; }
+        #help { line-height:16px; }
+      }
+      @media (min-width: 701px) {
+        #help { bottom: 12px; }
       }
     </style>
   </head>
@@ -99,6 +115,7 @@
     <div id="hud">🐾 Score: <span id="score">0</span></div>
     <div id="title">Super Kitties 🦸‍♀️</div>
     <div id="sound-indicator" aria-live="polite"></div>
+    <div id="small-title"></div><div id="small-status"></div>
     <div id="help">P1: Arrows · P2: WASD · Save the kittens together!</div>
     <script type="module" src="/src/main.ts"></script>
   </body>
