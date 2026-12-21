@@ -10,6 +10,7 @@ import { RandomHeroUndo } from "./randomHeroUndo";
 import { readPlayerCountPreference, writePlayerCountPreference } from "./playerCountPreference";
 import { readSoundMutedPreference, writeSoundMutedPreference, shouldToggleMute, type SoundController } from "./soundPreference";
 import { adjustAudioVolume, readAudioVolumeLevels, writeAudioVolumeLevels, type AudioChannel } from "./audioVolumePreference";
+import { subscribeToMotionPreference, type MotionPreference } from "./reducedMotion";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
@@ -18,6 +19,8 @@ const soundIndicator = document.getElementById("sound-indicator")!;
 let pauseOverlay = false;
 let pauseCountdown: number | null = null;
 const gameplayClock = createGameplayClock(() => performance.now());
+let motionPreference: MotionPreference = "full";
+subscribeToMotionPreference(preference => { motionPreference = preference; });
 const pauseController = createPauseController({
   onRestart: () => { startGame(true); },
   onReturnToTitle: () => {
@@ -920,7 +923,7 @@ function updateIntermission(): void {
   // Floating-score particles still drift up during the pause for a nice
   // "tally" feel, but otherwise the world is frozen.
   for (const fs of floatingScores) {
-    fs.y -= 0.5;
+    if (motionPreference === "full") fs.y -= 0.5;
     fs.life--;
   }
   for (let i = floatingScores.length - 1; i >= 0; i--) {
@@ -1265,12 +1268,14 @@ function updatePlaying(): void {
 
   // Particles.
   for (const pr of particles) {
-    pr.x += pr.vx;
-    pr.y += pr.vy;
-    pr.vy += -0.02;
-    pr.vx *= 0.99;
-    pr.vy *= 0.99;
-    pr.rot += pr.vrot;
+    if (motionPreference === "full") {
+      pr.x += pr.vx;
+      pr.y += pr.vy;
+      pr.vy += -0.02;
+      pr.vx *= 0.99;
+      pr.vy *= 0.99;
+      pr.rot += pr.vrot;
+    }
     pr.life--;
   }
   for (let i = particles.length - 1; i >= 0; i--) {
@@ -1278,7 +1283,7 @@ function updatePlaying(): void {
   }
   // Floating "+points" callouts drift up and fade.
   for (const fs of floatingScores) {
-    fs.y -= 0.7;
+    if (motionPreference === "full") fs.y -= 0.7;
     fs.life--;
   }
   for (let i = floatingScores.length - 1; i >= 0; i--) {
@@ -1741,7 +1746,7 @@ function renderScoreEntry(): void {
   ctx.fillText(`Final score: ${finalScore.toLocaleString()}`, W / 2, 120);
 
   if (scoreEntry?.isHighScore) {
-    const t = gameplayNow() / 200;
+    const t = motionPreference === "full" ? gameplayNow() / 200 : 0;
     const wobble = 1 + Math.sin(t) * 0.05;
     ctx.save();
     ctx.translate(W / 2, 175);
@@ -1845,7 +1850,7 @@ function drawTitleBackground(): void {
   ctx.fillRect(0, 0, W, H);
   // drifting sparkles
   for (let i = 0; i < 60; i++) {
-    const x = ((i * 137 + gameplayNow() / 50) % W + W) % W;
+    const x = ((i * 137 + (motionPreference === "full" ? gameplayNow() / 50 : 0)) % W + W) % W;
     const y = (i * 89) % H;
     ctx.fillStyle = `rgba(255,255,255,${0.15 + (i % 3) * 0.1})`;
     ctx.beginPath();
@@ -2170,7 +2175,7 @@ function drawBoss(b: Boss): void {
 
   // Sprite-specific render in the boss's local frame.
   ctx.save();
-  ctx.translate(b.x, b.y + Math.sin(b.bob) * 2);
+  ctx.translate(b.x, b.y + (motionPreference === "full" ? Math.sin(b.bob) * 2 : 0));
   ctx.scale(b.facing, 1);
   ctx.scale(1.7, 1.7);
   const invuln = now < b.invulnUntil;
@@ -2629,7 +2634,7 @@ function drawHero(h: Hero): void {
   ctx.translate(h.x, h.y);
   const size = heroSizeMultiplier(h);
   if (size !== 1) ctx.scale(size, size);
-  drawHeroBody(h.character, h.facing, Math.sin(h.bounce) * 2);
+  drawHeroBody(h.character, h.facing, motionPreference === "full" ? Math.sin(h.bounce) * 2 : 0);
   ctx.restore();
 }
 
@@ -2660,7 +2665,7 @@ function drawKitten(k: Kitten): void {
 
   ctx.save();
   const facing: 1 | -1 = k.vx < -0.05 ? -1 : 1;
-  const bob = Math.sin(k.wiggle) * 2;
+  const bob = motionPreference === "full" ? Math.sin(k.wiggle) * 2 : 0;
   ctx.translate(k.x, k.y + bob);
   ctx.scale(facing, 1);
   ctx.scale(1.45, 1.45);
@@ -2726,7 +2731,7 @@ function drawKitten(k: Kitten): void {
   ctx.restore();
 
   ctx.save();
-  ctx.translate(k.x + 18, k.y - 28 + Math.sin(k.wiggle * 1.2) * 2);
+  ctx.translate(k.x + 18, k.y - 28 + (motionPreference === "full" ? Math.sin(k.wiggle * 1.2) * 2 : 0));
   drawHeart(0, 0, 0, 0.55, "#ff7ab8");
   ctx.restore();
 }
@@ -2856,7 +2861,7 @@ function drawParticle(p: Particle): void {
 // --- Power-up rendering --------------------------------------------------
 
 function drawPowerUp(p: PowerUp): void {
-  const t = gameplayNow() / 300;
+  const t = motionPreference === "full" ? gameplayNow() / 300 : 0;
   const pulse = 1 + Math.sin(t) * 0.12;
   const cx = p.x;
   const cy = p.y + Math.sin(t * 0.7) * 4;
@@ -2993,7 +2998,7 @@ function drawSlashStripe(reach: number, alpha: number, rotation: number): void {
 
 function drawPig(pig: Pig): void {
   ctx.save();
-  ctx.translate(pig.x, pig.y + Math.sin(pig.bob) * 1.5);
+  ctx.translate(pig.x, pig.y + (motionPreference === "full" ? Math.sin(pig.bob) * 1.5 : 0));
   // Face direction by velocity.
   const facing = pig.vx < 0 ? -1 : 1;
   ctx.scale(facing, 1);
