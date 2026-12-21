@@ -1697,8 +1697,7 @@ function renderPauseOverlay(): void {
     ctx.fillStyle = "#ffe38a";
     ctx.fillText(pauseController.confirmingRestart ? "Restart? Enter: yes   Escape: cancel" : pauseController.confirmingReturnToTitle ? "Return to title? Enter: yes   Escape: cancel" : "P: resume   C: countdown   R: restart   T: title", W / 2, H / 2 + 52);
     ctx.font = "bold 17px system-ui, sans-serif"; ctx.fillStyle = "#fff";
-    const feedback = performance.now() < volumeFeedbackUntil ? ` · ${volumeFeedback}` : "";
-    ctx.fillText(`Music ${volumeLevels.music}% (J/K) · Effects ${volumeLevels.effects}% (U/I)${feedback}`, W / 2, H / 2 + 82);
+    ctx.fillText(`Music ${volumeLevels.music}% (J/K) · Effects ${volumeLevels.effects}% (U/I)`, W / 2, H / 2 + 82);
   }
   ctx.restore();
 }
@@ -1919,8 +1918,7 @@ function renderModeSelect(): void {
 function drawVolumeStatus(): void {
   ctx.save(); ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.font = "bold 16px system-ui"; ctx.fillStyle = "#fff";
-  const feedback = performance.now() < volumeFeedbackUntil ? ` · ${volumeFeedback}` : "";
-  ctx.fillText(`Music ${volumeLevels.music}% (J/K)   Effects ${volumeLevels.effects}% (U/I)${feedback}`, W / 2, H - 66);
+  ctx.fillText(`Music ${volumeLevels.music}% (J/K)   Effects ${volumeLevels.effects}% (U/I)`, W / 2, H - 66);
   ctx.restore();
 }
 
