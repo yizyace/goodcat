@@ -17,6 +17,7 @@ import { PLAYER_MARKERS, placePlayerMarker } from "./playerMarker";
 import { computeLayout } from "./layout";
 import { readHelpPreference, writeHelpPreference, shouldToggleHelp } from "./helpPreference";
 import { countKittens } from "./game/kittenCounts";
+import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } from "./game/lastKittenCue";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -105,6 +106,7 @@ type GameState =
   | "score-entry";
 
 type Kitten = Vec & {
+  id: number;
   vx: number;
   vy: number;
   color: string;
@@ -256,6 +258,8 @@ let p2Char: Character | null = null;
 
 const players: Hero[] = [];
 const kittens: Kitten[] = [];
+let lastKittenCue = createLastKittenCueState();
+let nextKittenId = 1;
 const particles: Particle[] = [];
 
 // Levels alternate day -> night. Level 1 is day, level 2 is night, etc.
@@ -398,6 +402,7 @@ function spawnKittens(): void {
     if (players.some((p) => Math.hypot(p.x - x, p.y - y) < 140)) continue;
     if (kittens.some((k) => Math.hypot(k.x - x, k.y - y) < 110)) continue;
     kittens.push({
+      id: nextKittenId++,
       x,
       y,
       vx: 0,
@@ -804,6 +809,7 @@ function startGame(restartPaused = false): void {
   // Theme song is for the menus; gameplay has its own ambient sounds.
   pauseThemeMusic();
   state = "playing";
+  lastKittenCue = createLastKittenCueState();
   syncGameplayHelpVisibility();
   if (restartPaused) pauseController.setPaused(true);
 }
@@ -2149,6 +2155,18 @@ function renderCharSelect(): void {
 }
 
 function renderPlaying(): void {
+  if (state !== "playing") lastKittenCue = createLastKittenCueState();
+  const currentGameplayNow = gameplayNow();
+  const gameplayDelta = Math.max(0, currentGameplayNow - lastCueGameplayNow);
+  lastCueGameplayNow = currentGameplayNow;
+  const cue = advanceLastKittenCue(lastKittenCue, {
+    active: state === "playing",
+    paused: pauseController.paused,
+    deltaMs: gameplayDelta,
+    players: players.map((player, index) => ({ id: `p${index}`, position: { x: player.x, y: player.y } })),
+    kittens: kittens.map(kitten => ({ id: `k${kitten.id}`, position: { x: kitten.x, y: kitten.y }, saved: kitten.saved })),
+  });
+  lastKittenCue = cue.state;
   ctx.fillStyle = isNight ? "#16093a" : "#cfeeff";
   ctx.fillRect(0, 0, W, H);
   drawCity();
@@ -2181,6 +2199,7 @@ function renderPlaying(): void {
   // Hero auras render under the hero, the hero on top, then claws above.
   for (const p of players) drawHeroAura(p);
   for (const p of players) drawHero(p);
+  const cueMarkerRects: Array<{ x: number; y: number; width: number; height: number }> = [];
   for (const p of players) {
     if (p.activePower?.kind === "ginny-claws") {
       for (const swipe of p.activePower.swipes) drawClawSwipe(swipe);
@@ -2253,8 +2272,10 @@ function renderPlaying(): void {
         ctx.beginPath(); ctx.moveTo(shapeX + markerSize / 2, shapeY + 1); ctx.lineTo(shapeX + markerSize - 1, shapeY + markerSize - 1); ctx.lineTo(shapeX + 1, shapeY + markerSize - 1); ctx.closePath(); ctx.fill(); ctx.stroke();
       }
       drawnGroups.push({ x: markerX, y: markerY, width: placement.width, height: placement.height });
+      cueMarkerRects.push(drawnGroups[drawnGroups.length - 1]);
     });
   }
+  if (cue.visible && cue.direction) drawLastKittenCue(cue.anchor!, cue.direction, players, cueMarkerRects);
 
   // Level banner shown briefly at the start of each level.
   if (gameplayNow() < levelBannerUntil) {
@@ -2807,6 +2828,58 @@ function drawHero(h: Hero): void {
   if (size !== 1) ctx.scale(size, size);
   if (highContrast.enabled) drawContrastContours({ kind: "rounded", x: -30, y: -31, width: 60, height: 55, radius: 20 });
   drawHeroBody(h.character, h.facing, motionPreference === "full" ? Math.sin(h.bounce) * 2 : 0);
+  ctx.restore();
+}
+
+function drawLastKittenCue(anchor: Vec, direction: CueDirection, activePlayers: readonly Hero[], markerRects: readonly { x: number; y: number; width: number; height: number }[]): void {
+  const angles: Record<CueDirection, number> = {
+    right: 0,
+    "down-right": Math.PI / 4,
+    down: Math.PI / 2,
+    "down-left": (3 * Math.PI) / 4,
+    left: Math.PI,
+    "up-left": (-3 * Math.PI) / 4,
+    up: -Math.PI / 2,
+    "up-right": -Math.PI / 4,
+  };
+  const angle = angles[direction];
+  const size = 16;
+  const margin = 4;
+  const heroRadii = activePlayers.map(player => 34 * heroSizeMultiplier(player) + size + 8);
+  const candidates = [
+    ...[48, 72, 100, 132, 168, 208].flatMap(radius => [0, 1, 2, 3, 4, 5, 6, 7].map(octant => ({ x: anchor.x + Math.cos(octant * Math.PI / 4) * radius, y: anchor.y + Math.sin(octant * Math.PI / 4) * radius }))),
+  ];
+  const overlaps = (x: number, y: number, rect: { x: number; y: number; width: number; height: number }) =>
+    x - size < rect.x + rect.width && x + size > rect.x && y - size < rect.y + rect.height && y + size > rect.y;
+  const point = candidates.find(candidate =>
+    candidate.x - size >= margin && candidate.x + size <= W - margin &&
+    candidate.y - size >= margin && candidate.y + size <= H - margin &&
+    activePlayers.every((player, index) => Math.hypot(candidate.x - player.x, candidate.y - player.y) >= heroRadii[index]) &&
+    markerRects.every(rect => !overlaps(candidate.x, candidate.y, rect)),
+  );
+  if (!point) return;
+
+  ctx.save();
+  ctx.translate(point.x, point.y);
+  ctx.fillStyle = "rgba(20, 35, 65, 0.9)";
+  ctx.beginPath();
+  ctx.arc(0, 0, size, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.rotate(angle);
+  ctx.fillStyle = "#ffe66d";
+  ctx.beginPath();
+  ctx.moveTo(10, 0);
+  ctx.lineTo(-5, -8);
+  ctx.lineTo(-5, -3);
+  ctx.lineTo(-12, -3);
+  ctx.lineTo(-12, 3);
+  ctx.lineTo(-5, 3);
+  ctx.lineTo(-5, 8);
+  ctx.closePath();
+  ctx.fill();
   ctx.restore();
 }
 
@@ -3373,6 +3446,7 @@ function drawBuddyBlitzball(h: Hero): void {
 // --- Loop ----------------------------------------------------------------
 
 let previousFrameAt: number | null = null;
+let lastCueGameplayNow = gameplayNow();
 function frame(timestamp: number): void {
   const deltaMs = previousFrameAt === null ? 0 : Math.max(0, timestamp - previousFrameAt);
   previousFrameAt = timestamp;
