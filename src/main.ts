@@ -9,7 +9,7 @@ const scoreEl = document.getElementById("score")!;
 let pauseOverlay = false;
 let pauseCountdown: number | null = null;
 const gameplayClock = createGameplayClock(() => performance.now());
-const pauseController = createPauseController({ onBlur: () => { keys.clear(); justPressed.clear(); }, onCountdown: (digit) => { pauseCountdown = digit; }, onChange: (paused) => {
+const pauseController = createPauseController({ onRestart: () => { startGame(true); }, onBlur: () => { keys.clear(); justPressed.clear(); }, onCountdown: (digit) => { pauseCountdown = digit; }, onChange: (paused) => {
   pauseOverlay = paused;
   gameplayClock.setPaused(paused);
 } });
@@ -320,12 +320,13 @@ window.addEventListener("keydown", (e) => {
   // First keypress unlocks audio and starts the looping theme song.
   ensureThemeMusic();
   const k = e.key.toLowerCase();
-  if (pauseController.paused && k !== "p" && k !== "c") {
+  if (pauseController.paused && !pauseController.confirmingRestart && k !== "p" && k !== "c" && k !== "r") {
     keys.delete(k);
     justPressed.delete(k);
     if (GAME_KEYS.has(k)) e.preventDefault();
     return;
   }
+  if (pauseController.confirmingRestart || (pauseController.paused && k === "r")) { pauseController.handleKeyDown(e); return; }
   if (state === "playing") pauseController.handleKeyDown(e);
   if (pauseController.countdown !== null) { keys.delete(k); justPressed.delete(k); return; }
   if (!keys.has(k)) justPressed.add(k);
@@ -565,9 +566,16 @@ function moveWithCollision(
   return { x, y, vx, vy };
 }
 
-function startGame(): void {
-  pauseController.reset();
-  gameplayClock.reset();
+function startGame(restartPaused = false): void {
+  for (const hero of players) stopLoopAudio(hero.powerLoop);
+  stopBeamSound();
+  if (restartPaused) {
+    gameplayClock.reset();
+    gameplayClock.setPaused(true);
+  } else {
+    pauseController.reset();
+    gameplayClock.reset();
+  }
   justPressed.clear();
   keys.clear();
   players.length = 0;
@@ -609,6 +617,7 @@ function startGame(): void {
   // Theme song is for the menus; gameplay has its own ambient sounds.
   pauseThemeMusic();
   state = "playing";
+  if (restartPaused) pauseController.setPaused(true);
 }
 
 function heroSpeedMultiplier(h: Hero): number {
@@ -1555,7 +1564,7 @@ function renderPauseOverlay(): void {
     ctx.fillText("PAUSED", W / 2, H / 2 - 34);
     ctx.font = "bold 20px system-ui, sans-serif";
     ctx.fillStyle = "#ffe38a";
-    ctx.fillText("P: resume   C: countdown resume", W / 2, H / 2 + 52);
+    ctx.fillText(pauseController.confirmingRestart ? "Restart? Enter: yes   Escape: cancel" : "P: resume   C: countdown   R: restart", W / 2, H / 2 + 52);
   }
   ctx.restore();
 }
