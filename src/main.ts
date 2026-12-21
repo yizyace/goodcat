@@ -8,10 +8,12 @@ import { getHeroPowerDescriptionById } from "./heroPowerDescription";
 import { chooseRandomAvailableHero } from "./randomHeroSelection";
 import { RandomHeroUndo } from "./randomHeroUndo";
 import { readPlayerCountPreference, writePlayerCountPreference } from "./playerCountPreference";
+import { readSoundMutedPreference, writeSoundMutedPreference, shouldToggleMute, type SoundController } from "./soundPreference";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
 const scoreEl = document.getElementById("score")!;
+const soundIndicator = document.getElementById("sound-indicator")!;
 let pauseOverlay = false;
 let pauseCountdown: number | null = null;
 const gameplayClock = createGameplayClock(() => performance.now());
@@ -164,6 +166,25 @@ type Particle = Vec & {
 // --- State ---------------------------------------------------------------
 
 let state: GameState = "mode-select";
+let muted = readSoundMutedPreference();
+const soundController: SoundController = {
+  get muted() { return muted; },
+  setMuted(value) {
+    muted = value;
+    writeSoundMutedPreference(value);
+    soundIndicator.textContent = value ? "Sound Off · M" : "Sound On · M";
+    for (const media of activeMedia) media.muted = value;
+    if (audioCtx && masterGain) masterGain.gain.setTargetAtTime(value ? 0 : 1, audioCtx.currentTime, 0.02);
+  },
+  toggle() { this.setMuted(!muted); return muted; },
+};
+const activeMedia = new Set<HTMLAudioElement>();
+function trackMedia(media: HTMLAudioElement): void {
+  activeMedia.add(media);
+  media.addEventListener("ended", () => activeMedia.delete(media), { once: true });
+  media.addEventListener("error", () => activeMedia.delete(media), { once: true });
+}
+soundIndicator.textContent = muted ? "Sound Off · M" : "Sound On · M";
 let mode: 1 | 2 = 1;
 let modeSelectIdx: 0 | 1 = readPlayerCountPreference() === 1 ? 0 : 1;
 let guideOpen = false;
@@ -342,6 +363,15 @@ const GAME_KEYS = new Set([
   "enter", " ", "1", "2", "escape",
 ]);
 window.addEventListener("keydown", (e) => {
+  const target = e.target;
+  const editing = state === "score-entry" || (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
+  if (shouldToggleMute(e.key, e.repeat, editing)) {
+    soundController.toggle();
+    // A title M press is still a user gesture, so let it unlock the theme.
+    if (state === "mode-select" && !themeMusic) ensureThemeMusic();
+    e.preventDefault();
+    return;
+  }
   // First keypress unlocks audio and starts the looping theme song.
   ensureThemeMusic();
   const k = e.key.toLowerCase();
@@ -442,6 +472,7 @@ let themeMusic: HTMLAudioElement | null = null;
 function ensureThemeMusic(): void {
   if (themeMusic) return;
   const a = new Audio(themeSongUrl);
+  trackMedia(a); a.muted = muted;
   a.loop = true;
   a.volume = THEME_VOLUME;
   // Browsers block autoplay until user gesture; the first keydown calls this.
@@ -459,14 +490,16 @@ function resumeThemeMusic(): void {
 
 function playOneShot(src: string, volume = POWERUP_VOLUME): void {
   const a = new Audio(src);
+  trackMedia(a); a.muted = muted;
   a.volume = volume;
-  a.play().catch(() => { /* ignored — autoplay restrictions etc */ });
+  a.play().catch(() => { activeMedia.delete(a); });
 }
 function startLoopAudio(src: string, volume = POWER_LOOP_VOLUME): HTMLAudioElement {
   const a = new Audio(src);
+  trackMedia(a); a.muted = muted;
   a.volume = volume;
   a.loop = true;
-  a.play().catch(() => {});
+  a.play().catch(() => { activeMedia.delete(a); });
   return a;
 }
 function stopLoopAudio(a: HTMLAudioElement | null): void {
@@ -474,14 +507,21 @@ function stopLoopAudio(a: HTMLAudioElement | null): void {
   try {
     a.pause();
     a.currentTime = 0;
+    activeMedia.delete(a);
   } catch {
     // ignore
   }
 }
 
 let audioCtx: AudioContext | null = null;
+let masterGain: GainNode | null = null;
 function audio(): AudioContext {
-  if (!audioCtx) audioCtx = new AudioContext();
+  if (!audioCtx) {
+    audioCtx = new AudioContext();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = muted ? 0 : 1;
+    masterGain.connect(audioCtx.destination);
+  }
   return audioCtx;
 }
 function blip(freq: number, dur: number, type: OscillatorType = "sine", gain = 0.08): void {
@@ -496,7 +536,7 @@ function blip(freq: number, dur: number, type: OscillatorType = "sine", gain = 0
     g.gain.setValueAtTime(gain, a.currentTime);
     g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + dur);
     o.connect(g);
-    g.connect(a.destination);
+    g.connect(masterGain!);
     o.start();
     o.stop(a.currentTime + dur);
   } catch {
@@ -543,7 +583,7 @@ function startBeamSound(): void {
     osc1.connect(filter);
     osc2.connect(filter);
     filter.connect(mainGain);
-    mainGain.connect(a.destination);
+    mainGain.connect(masterGain!);
     osc1.start();
     osc2.start();
     lfo.start();
