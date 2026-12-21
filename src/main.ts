@@ -9,10 +9,27 @@ const scoreEl = document.getElementById("score")!;
 let pauseOverlay = false;
 let pauseCountdown: number | null = null;
 const gameplayClock = createGameplayClock(() => performance.now());
-const pauseController = createPauseController({ onRestart: () => { startGame(true); }, onBlur: () => { keys.clear(); justPressed.clear(); }, onCountdown: (digit) => { pauseCountdown = digit; }, onChange: (paused) => {
+const pauseController = createPauseController({
+  onRestart: () => { startGame(true); },
+  onReturnToTitle: () => {
+    stopBeamSound();
+    for (const p of players) endPower(p);
+    pauseController.reset();
+    keys.clear();
+    justPressed.clear();
+    scoreEntry = null;
+    score = 0;
+    scoreEl.textContent = "0";
+    resumeThemeMusic();
+    state = "mode-select";
+  },
+  onBlur: () => { keys.clear(); justPressed.clear(); },
+  onCountdown: (digit) => { pauseCountdown = digit; },
+  onChange: (paused) => {
   pauseOverlay = paused;
   gameplayClock.setPaused(paused);
-} });
+  },
+});
 function gameplayNow(): number { return gameplayClock.now(); }
 
 const W = canvas.width;
@@ -320,13 +337,17 @@ window.addEventListener("keydown", (e) => {
   // First keypress unlocks audio and starts the looping theme song.
   ensureThemeMusic();
   const k = e.key.toLowerCase();
-  if (pauseController.paused && !pauseController.confirmingRestart && k !== "p" && k !== "c" && k !== "r") {
+  if (e.repeat) {
+    if (GAME_KEYS.has(k)) e.preventDefault();
+    return;
+  }
+  if (pauseController.paused && !pauseController.confirmingRestart && !pauseController.confirmingReturnToTitle && k !== "p" && k !== "c" && k !== "r" && k !== "t") {
     keys.delete(k);
     justPressed.delete(k);
     if (GAME_KEYS.has(k)) e.preventDefault();
     return;
   }
-  if (pauseController.confirmingRestart || (pauseController.paused && k === "r")) { pauseController.handleKeyDown(e); return; }
+  if (pauseController.confirmingRestart || pauseController.confirmingReturnToTitle || (pauseController.paused && (k === "r" || k === "t"))) { pauseController.handleKeyDown(e); return; }
   if (state === "playing") pauseController.handleKeyDown(e);
   if (pauseController.countdown !== null) { keys.delete(k); justPressed.delete(k); return; }
   if (!keys.has(k)) justPressed.add(k);
@@ -1564,7 +1585,7 @@ function renderPauseOverlay(): void {
     ctx.fillText("PAUSED", W / 2, H / 2 - 34);
     ctx.font = "bold 20px system-ui, sans-serif";
     ctx.fillStyle = "#ffe38a";
-    ctx.fillText(pauseController.confirmingRestart ? "Restart? Enter: yes   Escape: cancel" : "P: resume   C: countdown   R: restart", W / 2, H / 2 + 52);
+    ctx.fillText(pauseController.confirmingRestart ? "Restart? Enter: yes   Escape: cancel" : pauseController.confirmingReturnToTitle ? "Return to title? Enter: yes   Escape: cancel" : "P: resume   C: countdown   R: restart   T: title", W / 2, H / 2 + 52);
   }
   ctx.restore();
 }

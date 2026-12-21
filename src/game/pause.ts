@@ -1,10 +1,11 @@
 export type PauseKeyEvent = { key: string; repeat?: boolean; preventDefault(): void };
 
-export function createPauseController({ onChange, onBlur, onCountdown, onRestart }: {
+export function createPauseController({ onChange, onBlur, onCountdown, onRestart, onReturnToTitle }: {
   onChange: (paused: boolean) => void;
   onBlur?: () => void;
   onCountdown?: (digit: number | null) => void;
   onRestart?: () => void;
+  onReturnToTitle?: () => void;
 }) {
   let paused = false;
   let pHeld = false;
@@ -12,6 +13,7 @@ export function createPauseController({ onChange, onBlur, onCountdown, onRestart
   let elapsed = 0;
   let digit: number | null = null;
   let confirmingRestart = false;
+  let confirmingReturnToTitle = false;
   const held = new Set<string>();
   const setDigit = (next: number | null) => { digit = next; onCountdown?.(next); };
   const cancel = () => { if (digit !== null) setDigit(null); elapsed = 0; };
@@ -20,9 +22,17 @@ export function createPauseController({ onChange, onBlur, onCountdown, onRestart
     get paused() { return paused; },
     get countdown() { return digit; },
     get confirmingRestart() { return confirmingRestart; },
+    get confirmingReturnToTitle() { return confirmingReturnToTitle; },
     setPaused(next: boolean) { paused = next; onChange(next); },
     handleKeyDown(event: PauseKeyEvent) {
       const key = event.key.toLowerCase();
+      if (confirmingReturnToTitle) {
+        if (key === "enter" || key === "escape") event.preventDefault();
+        if (event.repeat || held.has(key)) return;
+        if (key === "enter") { held.add(key); confirmingReturnToTitle = false; onReturnToTitle?.(); }
+        else if (key === "escape") { held.add(key); confirmingReturnToTitle = false; }
+        return;
+      }
       if (confirmingRestart) {
         if (key === "enter" || key === "escape") event.preventDefault();
         if (event.repeat) return;
@@ -33,6 +43,11 @@ export function createPauseController({ onChange, onBlur, onCountdown, onRestart
       if (key === "r" && paused && digit === null) {
         event.preventDefault();
         if (!event.repeat && !held.has(key)) { held.add(key); confirmingRestart = true; }
+        return;
+      }
+      if (key === "t" && paused && digit === null) {
+        event.preventDefault();
+        if (!event.repeat && !held.has(key)) { held.add(key); confirmingReturnToTitle = true; }
         return;
       }
       if (key !== "p" && key !== "c") return;
@@ -55,6 +70,7 @@ export function createPauseController({ onChange, onBlur, onCountdown, onRestart
     handleBlur() {
       onBlur?.(); pHeld = false; cHeld = false;
       if (confirmingRestart) { confirmingRestart = false; held.clear(); return; }
+      if (confirmingReturnToTitle) { confirmingReturnToTitle = false; held.clear(); return; }
       if (digit !== null) cancel();
       else if (!paused) { paused = true; onChange(true); }
     },
@@ -66,6 +82,6 @@ export function createPauseController({ onChange, onBlur, onCountdown, onRestart
       if (next !== digit) setDigit(next);
       return digit;
     },
-    reset() { cancel(); paused = false; confirmingRestart = false; held.clear(); pHeld = false; cHeld = false; onChange(false); },
+    reset() { cancel(); paused = false; confirmingRestart = false; confirmingReturnToTitle = false; held.clear(); pHeld = false; cHeld = false; onChange(false); },
   };
 }
