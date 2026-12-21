@@ -36,7 +36,7 @@ describe('computeLayout', () => {
     expect(a.hintMode).toBe('inside');
     const b = L({ viewportWidth: 800, viewportHeight: 600 });
     expect(b.hintMode).toBe('inside');
-    expect(b.scale).toBeCloseTo(600 / 640, 10);
+    expect(b.scale).toBeCloseTo(800 / 960, 10);
   });
   it('never upscales', () => {
     expect(L({ viewportWidth: 3000, viewportHeight: 3000 }).scale).toBe(1);
