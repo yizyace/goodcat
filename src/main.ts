@@ -1,20 +1,18 @@
 // Super Kitties — Kitty Rescue
 // 1- or 2-player canvas game. Pick a hero, chase the wandering kittens, save them all.
-import { ARROW_CONTROLS, CHARACTERS, advanceGame, expireMoonlightPower, GAMEPLAY_TIMING, rescueKittensInRadius, selectCharacter, WASD_CONTROLS, type Character, type Controls } from "./gameplay";
+import { ARROW_CONTROLS, CHARACTERS, createGameplayClock, expireMoonlightPower, GAMEPLAY_TIMING, rescueKittensInRadius, selectCharacter, WASD_CONTROLS, type Character, type Controls } from "./gameplay";
 import { createPauseController } from "./game/pause";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
 const scoreEl = document.getElementById("score")!;
 let pauseOverlay = false;
-let pausedAt = 0;
-let pausedTotalMs = 0;
+const gameplayClock = createGameplayClock(() => performance.now());
 const pauseController = createPauseController({ onChange: (paused) => {
   pauseOverlay = paused;
-  if (paused) pausedAt = performance.now();
-  else if (pausedAt) { pausedTotalMs += performance.now() - pausedAt; pausedAt = 0; }
+  gameplayClock.setPaused(paused);
 } });
-function gameplayNow(): number { const wall = performance.now(); return wall - pausedTotalMs - (pauseController.paused ? wall - pausedAt : 0); }
+function gameplayNow(): number { return gameplayClock.now(); }
 
 const W = canvas.width;
 const H = canvas.height;
@@ -563,8 +561,7 @@ function moveWithCollision(
 
 function startGame(): void {
   pauseController.reset();
-  pausedTotalMs = 0;
-  pausedAt = 0;
+  gameplayClock.reset();
   justPressed.clear();
   keys.clear();
   players.length = 0;
@@ -903,13 +900,6 @@ function updatePlaying(): void {
   }
 
   const now = gameplayNow();
-  const runtimeState = {
-    mode,
-    paused: pauseController.paused,
-    players: players.map(({ x, y }) => ({ x, y })),
-    score,
-    powers: players.flatMap((player) => player.activePower ? [{ remainingMs: Math.max(0, player.activePower.endsAt - now) }] : []),
-  } as const;
   trySpawnPowerUp(now);
 
   for (const p of players) {
@@ -918,21 +908,11 @@ function updatePlaying(): void {
     p.vx += (want.x * speed - p.vx) * 0.35;
     p.vy += (want.y * speed - p.vy) * 0.35;
   }
-  const movementState = {
-    ...runtimeState,
-    players: players.map((player) => ({ x: player.x, y: player.y })),
-  };
-  const advancedMovement = advanceGame(
-    movementState as unknown as import("./gameplay").PauseGameState,
-    { moves: players.map((player) => ({ dx: player.vx, dy: player.vy })) },
-    0,
-  );
-
   // Per-player movement (speed multiplier from active power).
-  players.forEach((p, index) => {
+  players.forEach((p) => {
     if (Math.abs(p.vx) > 0.05) p.facing = p.vx > 0 ? 1 : -1;
-    p.x = Math.max(HERO_RADIUS, Math.min(W - HERO_RADIUS, advancedMovement.players[index].x));
-    p.y = Math.max(HERO_RADIUS, Math.min(H - HERO_RADIUS, advancedMovement.players[index].y));
+    p.x = Math.max(HERO_RADIUS, Math.min(W - HERO_RADIUS, p.x + p.vx));
+    p.y = Math.max(HERO_RADIUS, Math.min(H - HERO_RADIUS, p.y + p.vy));
     p.bounce += Math.hypot(p.vx, p.vy) * 0.08;
   });
 
@@ -1548,14 +1528,20 @@ function renderPauseOverlay(): void {
   ctx.fillRect(0, 0, W, H);
   ctx.save();
   ctx.textAlign = "center";
-  ctx.font = "bold 54px system-ui, sans-serif";
-  ctx.lineWidth = 7;
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "rgba(12, 18, 42, 0.96)";
+  ctx.beginPath();
+  ctx.roundRect(W / 2 - 210, H / 2 - 82, 420, 164, 20);
+  ctx.fill();
+  ctx.font = "bold 52px system-ui, sans-serif";
+  ctx.lineWidth = 8;
   ctx.strokeStyle = "#30204f";
-  ctx.strokeText("PAUSED", W / 2, H / 2);
+  ctx.strokeText("PAUSED", W / 2, H / 2 - 27);
   ctx.fillStyle = "#fff";
-  ctx.fillText("PAUSED", W / 2, H / 2);
-  ctx.font = "bold 18px system-ui, sans-serif";
-  ctx.fillText("Press P to resume", W / 2, H / 2 + 38);
+  ctx.fillText("PAUSED", W / 2, H / 2 - 27);
+  ctx.font = "bold 20px system-ui, sans-serif";
+  ctx.fillStyle = "#ffe38a";
+  ctx.fillText("Press P to resume", W / 2, H / 2 + 37);
   ctx.restore();
 }
 

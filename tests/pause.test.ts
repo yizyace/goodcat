@@ -9,6 +9,7 @@ import * as gameplayMod from "../src/gameplay";
 
 const createPauseController = (pauseMod as any).createPauseController as (o?: { onChange?: (p: boolean) => void }) => any;
 const advanceGame = ((pauseMod as any).advanceGame ?? (gameplayMod as any).advanceGame) as (s: any, i: any, dt: number) => any;
+const createGameplayClock = (gameplayMod as any).createGameplayClock as (read: () => number) => { now(): number; setPaused(value: boolean): void; reset(): void };
 const key = (k: string, repeat = false) => ({ key: k, code: "Key" + k.toUpperCase(), repeat, preventDefault() {} });
 
 describe("pause controller", () => {
@@ -83,6 +84,30 @@ describe("pause controller", () => {
     expect(c.paused).toBe(false);
     c.handleKeyDown(key("p"));
     expect(c.paused).toBe(true);
+  });
+});
+
+describe("gameplay clock used by kitten scoring and power expiry", () => {
+  it("freezes both deadlines through a long pause and resumes without a time jump", () => {
+    let wall = 1_000;
+    const clock = createGameplayClock(() => wall);
+    const kittenSpawn = clock.now();
+    const powerEnds = clock.now() + 8_000;
+    wall += 3_000;
+    const pointsBeforePause = 100 - (clock.now() - kittenSpawn) / 1_000 * 2;
+    clock.setPaused(true);
+    const pausedNow = clock.now();
+    wall += 600_000;
+    expect(clock.now()).toBe(pausedNow);
+    expect(clock.now() < powerEnds).toBe(true);
+    expect(100 - (clock.now() - kittenSpawn) / 1_000 * 2).toBe(pointsBeforePause);
+    clock.setPaused(false);
+    expect(clock.now()).toBe(pausedNow);
+    wall += 1_000;
+    expect(100 - (clock.now() - kittenSpawn) / 1_000 * 2).toBe(pointsBeforePause - 2);
+    expect(clock.now() < powerEnds).toBe(true);
+    wall += 4_000;
+    expect(clock.now() >= powerEnds).toBe(true);
   });
 });
 

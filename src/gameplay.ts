@@ -70,6 +70,26 @@ export type PauseGameState = {
 };
 export type PauseGameInput = { moves: { dx: number; dy: number }[] };
 
+export function createGameplayClock(readWallTime: () => number) {
+  let paused = false;
+  let pausedAt = 0;
+  let pausedTotal = 0;
+  return {
+    now() {
+      const wall = readWallTime();
+      return wall - pausedTotal - (paused ? wall - pausedAt : 0);
+    },
+    setPaused(next: boolean) {
+      if (next === paused) return;
+      const wall = readWallTime();
+      if (next) pausedAt = wall;
+      else { pausedTotal += wall - pausedAt; pausedAt = 0; }
+      paused = next;
+    },
+    reset() { paused = false; pausedAt = 0; pausedTotal = 0; },
+  };
+}
+
 export function advanceGame<S extends PauseGameState>(state: S, input: PauseGameInput, deltaMs: number): S {
   if (state.paused) return state;
   for (let i = 0; i < state.players.length; i++) {
