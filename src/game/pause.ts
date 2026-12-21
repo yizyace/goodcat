@@ -1,23 +1,40 @@
 export type PauseKeyEvent = { key: string; repeat?: boolean; preventDefault(): void };
 
-export function createPauseController({ onChange, onBlur, onCountdown }: {
+export function createPauseController({ onChange, onBlur, onCountdown, onRestart }: {
   onChange: (paused: boolean) => void;
   onBlur?: () => void;
   onCountdown?: (digit: number | null) => void;
+  onRestart?: () => void;
 }) {
   let paused = false;
   let pHeld = false;
   let cHeld = false;
   let elapsed = 0;
   let digit: number | null = null;
+  let confirmingRestart = false;
+  const held = new Set<string>();
   const setDigit = (next: number | null) => { digit = next; onCountdown?.(next); };
   const cancel = () => { if (digit !== null) setDigit(null); elapsed = 0; };
   const resume = () => { cancel(); paused = false; onChange(false); };
   return {
     get paused() { return paused; },
     get countdown() { return digit; },
+    get confirmingRestart() { return confirmingRestart; },
+    setPaused(next: boolean) { paused = next; onChange(next); },
     handleKeyDown(event: PauseKeyEvent) {
       const key = event.key.toLowerCase();
+      if (confirmingRestart) {
+        if (key === "enter" || key === "escape") event.preventDefault();
+        if (event.repeat) return;
+        if (key === "enter" && !held.has(key)) { held.add(key); onRestart?.(); confirmingRestart = false; }
+        else if (key === "escape" && !held.has(key)) { held.add(key); confirmingRestart = false; }
+        return;
+      }
+      if (key === "r" && paused && digit === null) {
+        event.preventDefault();
+        if (!event.repeat && !held.has(key)) { held.add(key); confirmingRestart = true; }
+        return;
+      }
       if (key !== "p" && key !== "c") return;
       event.preventDefault();
       if (key === "p") {
@@ -33,9 +50,11 @@ export function createPauseController({ onChange, onBlur, onCountdown }: {
     handleKeyUp(event: { key: string }) {
       if (event.key.toLowerCase() === "p") pHeld = false;
       if (event.key.toLowerCase() === "c") cHeld = false;
+      held.delete(event.key.toLowerCase());
     },
     handleBlur() {
       onBlur?.(); pHeld = false; cHeld = false;
+      if (confirmingRestart) { confirmingRestart = false; held.clear(); return; }
       if (digit !== null) cancel();
       else if (!paused) { paused = true; onChange(true); }
     },
@@ -47,6 +66,6 @@ export function createPauseController({ onChange, onBlur, onCountdown }: {
       if (next !== digit) setDigit(next);
       return digit;
     },
-    reset() { cancel(); paused = false; pHeld = false; cHeld = false; onChange(false); },
+    reset() { cancel(); paused = false; confirmingRestart = false; held.clear(); pHeld = false; cHeld = false; onChange(false); },
   };
 }
