@@ -4,6 +4,7 @@ import { ARROW_CONTROLS, CHARACTERS, createGameplayClock, expireMoonlightPower, 
 import { createPauseController } from "./game/pause";
 import { handleGuideKey } from "./keyboardGuide";
 import { getSelectionMovementHint } from "./selectionMovementHint";
+import { getHeroPowerDescriptionById } from "./heroPowerDescription";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
@@ -1857,6 +1858,7 @@ function renderCharSelect(): void {
   ctx.font = "bold 22px system-ui";
   ctx.fillText(`${hint.text} (${hint.keys.join(" ")})`, W / 2, 116);
   ctx.font = "bold 18px system-ui";
+  ctx.fillText(getHeroPowerDescriptionById(CHARACTERS[charSelectIdx].id), W / 2, 148);
 
   const cardW = 150;
   const cardH = 260;
