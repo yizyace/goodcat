@@ -16,9 +16,13 @@ import { createHighContrastPreference } from "./highContrast";
 import { PLAYER_MARKERS, placePlayerMarker } from "./playerMarker";
 import { computeLayout } from "./layout";
 import { readHelpPreference, writeHelpPreference, shouldToggleHelp } from "./helpPreference";
+import { countKittens } from "./game/kittenCounts";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
+const scoreEl = document.getElementById("score")!;
+const kittenCountsEl = document.getElementById("kitten-counts")!;
+const soundIndicator = document.getElementById("sound-indicator")!;
 let gameplayHelpVisible = readHelpPreference().visible;
 const gameplayHelp = document.getElementById("help")!;
 function updateResponsiveLayout(): void {
@@ -26,11 +30,15 @@ function updateResponsiveLayout(): void {
   const help = gameplayHelp;
   const titleBand = document.getElementById("small-title")!;
   const statusBand = document.getElementById("small-status")!;
+  const countsBand = kittenCountsEl;
   const firstRowBottom = Math.ceil(Math.max(document.getElementById("hud")!.getBoundingClientRect().bottom, document.getElementById("sound-indicator")!.getBoundingClientRect().bottom));
-  const titleTop = firstRowBottom + 4;
+  const countsTop = firstRowBottom + 4;
+  countsBand.style.top = `${countsTop}px`;
+  const countsBottom = countsTop + (countsBand.hidden ? 0 : (countsBand.getBoundingClientRect().height || 25));
+  const titleTop = Math.max(firstRowBottom + 4, countsBottom + 4);
   const titleHeight = titleBand.getBoundingClientRect().height || 16;
   const statusTop = titleTop + titleHeight + 2;
-  const above = narrow ? statusTop + (statusBand.getBoundingClientRect().height || 16) + 8 : 44;
+  const above = narrow ? statusTop + (statusBand.getBoundingClientRect().height || 16) + 8 : countsBand.hidden ? 44 : countsBottom + 8;
   const helpTop = help.hidden ? innerHeight - 34 : help.getBoundingClientRect().top;
   const below = Math.ceil(innerHeight - helpTop + 8);
   const r = computeLayout({ viewportWidth: innerWidth, viewportHeight: innerHeight, canvasWidth: canvas.width, canvasHeight: canvas.height, spaceAbove: above, spaceBelow: below, desktopThreshold: 700 });
@@ -52,8 +60,6 @@ window.addEventListener("orientationchange", updateResponsiveLayout);
 window.addEventListener("resize", () => requestAnimationFrame(updateResponsiveLayout));
 updateResponsiveLayout();
 const ctx = canvas.getContext("2d")!;
-const scoreEl = document.getElementById("score")!;
-const soundIndicator = document.getElementById("sound-indicator")!;
 let pauseOverlay = false;
 let pauseCountdown: number | null = null;
 const gameplayClock = createGameplayClock(() => performance.now());
@@ -1729,6 +1735,13 @@ function emitBossCaughtBurst(x: number, y: number): void {
 // --- Render --------------------------------------------------------------
 
 function render(): void {
+  const showCounts = state === "playing" || state === "intermission";
+  if (kittenCountsEl.hidden === showCounts) { kittenCountsEl.hidden = !showCounts; updateResponsiveLayout(); }
+  if (showCounts) {
+    const counts = countKittens(kittens);
+    const label = `Rescued: ${counts.rescued} · Remaining: ${counts.remaining}`;
+    if (kittenCountsEl.textContent !== label) { kittenCountsEl.textContent = label; updateResponsiveLayout(); }
+  }
   const titleEl = document.getElementById("title");
   const titleText = performance.now() < headerFeedbackUntil ? headerFeedback : "Super Kitties 🦸‍♀️";
   if (titleEl && titleEl.textContent !== titleText) titleEl.textContent = titleText;
