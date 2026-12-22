@@ -1770,6 +1770,7 @@ function render(): void {
   const statusHint = `${volumeFeedback && performance.now() < volumeFeedbackUntil ? volumeFeedback : `Music ${volumeLevels.music}% (J/K) · Effects ${volumeLevels.effects}% (U/I)`} · V contrast ${highContrast.enabled ? "On" : "Off"} · F low flash ${lowFlash.enabled ? "On" : "Off"} · M sound ${muted ? "Off" : "On"}`;
   if (smallTitle && smallTitle.textContent !== titleHint) { smallTitle.textContent = titleHint; updateResponsiveLayout(); }
   if (smallStatus && smallStatus.textContent !== statusHint) { smallStatus.textContent = statusHint; updateResponsiveLayout(); }
+  if (state !== "mode-select") modeBest = undefined;
   if (state === "mode-select") renderModeSelect();
   else if (state === "character-select") renderCharSelect();
   else if (state === "intermission") {
@@ -2006,6 +2007,23 @@ function roundRect(x: number, y: number, w: number, h: number, r: number): void 
   ctx.closePath();
 }
 
+let modeBest: { index: 0 | 1; score: number | null } | undefined;
+
+function selectedBestScore(): number | null {
+  if (modeBest?.index === modeSelectIdx) return modeBest.score;
+
+  const rows = loadScoreboard()[modeSelectIdx === 0 ? "p1" : "p2"];
+  let best: number | null = null;
+  for (const row of rows) {
+    const score = row?.score;
+    if (Number.isSafeInteger(score) && score >= 0 && (best === null || score > best)) {
+      best = score;
+    }
+  }
+  modeBest = { index: modeSelectIdx, score: best };
+  return best;
+}
+
 function renderModeSelect(): void {
   drawTitleBackground();
   if (guideOpen) { drawKeyboardGuide(); return; }
@@ -2046,6 +2064,9 @@ function renderModeSelect(): void {
   }
 
   ctx.fillStyle = "#fff";
+  ctx.font = "bold 26px system-ui";
+  ctx.fillText(`Best score: ${selectedBestScore() ?? "No scores yet"}`, W / 2, optionsY + 96);
+
   ctx.font = "20px system-ui";
   // Keep both canvas prompts above the fixed DOM footer, including when #help wraps.
   ctx.fillText("← → to choose  ·  ENTER to continue", W / 2, H - 132);

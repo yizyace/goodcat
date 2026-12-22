@@ -38,6 +38,7 @@ function element(extra: Record<string, unknown> = {}) {
 function memoryStorage(data = new Map<string, string>()) {
   return {
     data,
+    clear: () => data.clear(),
     getItem: (key: string) => data.get(key) ?? null,
     setItem: (key: string, value: string) => { data.set(key, value); },
     removeItem: (key: string) => { data.delete(key); },
@@ -127,6 +128,7 @@ async function boot(storage: StorageMode) {
   }
   return {
     press,
+    bestLines: () => drawn.filter(text => text.startsWith("Best score")),
     highlighted,
     picking,
     open(players: 1 | 2) { press(String(players)); press("Enter"); },
@@ -308,5 +310,70 @@ describe("unchanged behavior without usable memory", () => {
     expect(game.highlighted()).toBe("bitsy");
     game.press("Enter");
     expect(game.highlighted()).toBe("luna");
+  });
+});
+
+describe("mode selection best score", () => {
+  const key = "goodcat.scoreboard.v1";
+  const row = (score: unknown) => ({ name: "CAT", score, date: "2026-01-01" });
+  const invalid = [null, false, {}, row("99999"), row(-1), row(99999.5), row(Number.MAX_SAFE_INTEGER + 1)];
+  const mixed = JSON.stringify({
+    p1: [row(7), ...invalid, row(12345), row(8)],
+    p2: [row(67890)],
+  });
+
+  async function checkModes(raw: string | undefined, first: string, second: string, savedTwo = false) {
+    const storage = memoryStorage();
+    if (raw !== undefined) storage.data.set(key, raw);
+    if (savedTwo) storage.data.set("goodcat.playerCount", "2");
+    const write = vi.spyOn(storage, "setItem");
+    const remove = vi.spyOn(storage, "removeItem");
+    const clear = vi.spyOn(storage, "clear");
+    const game = await boot(storage);
+    function unchanged() {
+      expect(storage.data.get(key)).toBe(raw);
+      expect(write.mock.calls.map(([k]) => k)).not.toContain(key);
+      expect(remove).not.toHaveBeenCalledWith(key);
+      expect(clear).not.toHaveBeenCalled();
+    }
+    function check(value: string) {
+      expect(game.bestLines()).toEqual(["Best score: " + value]);
+      unchanged();
+    }
+    check(first);
+    game.press(savedTwo ? "ArrowLeft" : "ArrowRight");
+    check(second);
+    game.press(savedTwo ? "ArrowRight" : "ArrowLeft");
+    check(first);
+    game.press(savedTwo ? " " : "Enter");
+    expect(game.picking()).toBe(1);
+    unchanged();
+  }
+
+  it("shows unsorted maxima in plain digits and restores the first mode", async () => {
+    await checkModes(mixed, "12345", "67890");
+  });
+
+  it("starts with the remembered two-player mode", async () => {
+    await checkModes(mixed, "67890", "12345", true);
+  });
+
+  it("distinguishes zero from empty and invalid lists", async () => {
+    for (const p2 of [[], invalid]) {
+      await checkModes(JSON.stringify({ p1: [row(0)], p2 }), "0", "No scores yet");
+    }
+  });
+
+  it.each([undefined, "{", '{"p1":{},"p2":[]}'])("handles missing or malformed data %s", async raw => {
+    await checkModes(raw, "No scores yet", "No scores yet");
+  });
+
+  it.each(["throwing-property", "throwing-methods"] as const)("keeps selection usable with %s", async mode => {
+    const game = await boot(mode);
+    expect(game.bestLines()).toEqual(["Best score: No scores yet"]);
+    game.press("ArrowRight");
+    expect(game.bestLines()).toEqual(["Best score: No scores yet"]);
+    game.press("Enter");
+    expect(game.picking()).toBe(1);
   });
 });
