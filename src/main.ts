@@ -79,7 +79,7 @@ const pauseController = createPauseController({
     score = 0;
     scoreEl.textContent = "0";
     resumeThemeMusic();
-    state = "mode-select";
+    enterModeSelect();
     syncGameplayHelpVisibility();
   },
   onBlur: () => { keys.clear(); justPressed.clear(); },
@@ -1032,18 +1032,47 @@ function updateScoreEntry(): void {
     // After submission, ENTER returns to mode-select for a fresh game.
     if (consumeJust("enter") || consumeJust(" ") || consumeJust("escape")) {
       scoreEntry = null;
-      state = "mode-select";
+      enterModeSelect();
     }
   }
 }
 
+function readLocalBest(index: 0 | 1): number | null {
+  try {
+    const raw = window.localStorage?.getItem(SCOREBOARD_KEY);
+    if (!raw) return null;
+    const rows: unknown = JSON.parse(raw)?.[index === 0 ? "p1" : "p2"];
+    if (!Array.isArray(rows)) return null;
+
+    let best: number | null = null;
+    for (const row of rows) {
+      const score = row?.score;
+      if (Number.isSafeInteger(score) && score >= 0 && (best === null || score > best)) {
+        best = score;
+      }
+    }
+    return best;
+  } catch {
+    return null;
+  }
+}
+
+let localBest = readLocalBest(modeSelectIdx);
+
+function enterModeSelect(): void {
+  state = "mode-select";
+  localBest = readLocalBest(modeSelectIdx);
+}
+
 function updateModeSelect(): void {
+  const previous = modeSelectIdx;
   if (consumeJust("arrowleft") || consumeJust("a") || consumeJust("1")) {
     modeSelectIdx = 0;
   }
   if (consumeJust("arrowright") || consumeJust("d") || consumeJust("2")) {
     modeSelectIdx = 1;
   }
+  if (previous !== modeSelectIdx) localBest = readLocalBest(modeSelectIdx);
   if (consumeJust("enter") || consumeJust(" ")) {
     mode = modeSelectIdx === 0 ? 1 : 2;
     writePlayerCountPreference(mode);
@@ -1080,7 +1109,7 @@ function updateCharSelect(): void {
       charSelectingPlayer = 0;
       charSelectIdx = prevIdx >= 0 ? prevIdx : 0;
     } else {
-      state = "mode-select";
+      enterModeSelect();
     }
     return;
   }
@@ -1131,7 +1160,7 @@ function updatePlaying(): void {
     stopBeamSound();
     for (const p of players) endPower(p);
     resumeThemeMusic();
-    state = "mode-select";
+    enterModeSelect();
     return;
   }
 
@@ -2046,6 +2075,10 @@ function renderModeSelect(): void {
   }
 
   ctx.fillStyle = "#fff";
+  ctx.font = "bold 24px system-ui";
+  const bestLabel = localBest === null ? "Local best — no score yet" : `Local best ${localBest}`;
+  ctx.fillText(bestLabel, W / 2, (optionsY + 50 + H - 132) / 2);
+
   ctx.font = "20px system-ui";
   // Keep both canvas prompts above the fixed DOM footer, including when #help wraps.
   ctx.fillText("← → to choose  ·  ENTER to continue", W / 2, H - 132);

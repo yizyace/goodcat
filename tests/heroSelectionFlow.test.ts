@@ -41,10 +41,11 @@ function memoryStorage(data = new Map<string, string>()) {
     getItem: (key: string) => data.get(key) ?? null,
     setItem: (key: string, value: string) => { data.set(key, value); },
     removeItem: (key: string) => { data.delete(key); },
+    clear: () => data.clear(),
   };
 }
 
-type StorageMode = ReturnType<typeof memoryStorage> | "throwing-methods" | "throwing-property";
+type StorageMode = undefined | ReturnType<typeof memoryStorage> | "throwing-methods" | "throwing-property";
 
 async function boot(storage: StorageMode) {
   vi.resetModules();
@@ -127,6 +128,8 @@ async function boot(storage: StorageMode) {
   }
   return {
     press,
+    tick,
+    bestLabels: () => drawn.filter(text => text.startsWith("Local best")),
     highlighted,
     picking,
     open(players: 1 | 2) { press(String(players)); press("Enter"); },
@@ -309,4 +312,86 @@ describe("unchanged behavior without usable memory", () => {
     game.press("Enter");
     expect(game.highlighted()).toBe("luna");
   });
+});
+
+describe("local best on mode selection", () => {
+  const key = "goodcat.scoreboard.v1";
+  const empty = ["Local best — no score yet"];
+
+  function readOnlyStorage(raw?: string) {
+    const storage = memoryStorage();
+    if (raw !== undefined) storage.data.set(key, raw);
+    const writes = [vi.spyOn(storage, "setItem"), vi.spyOn(storage, "removeItem"), vi.spyOn(storage, "clear")];
+    return {
+      storage,
+      assertUnchanged() {
+        for (const write of writes) expect(write).not.toHaveBeenCalled();
+        expect(storage.data.get(key)).toBe(raw);
+      },
+    };
+  }
+
+  it("renders the unsorted maximum in plain digits and refreshes on return", async () => {
+    const { storage, assertUnchanged } = readOnlyStorage(JSON.stringify({
+      p1: [8, 12345, 4].map(score => ({ score })),
+      p2: [{ score: 42 }, { score: 9000 }],
+    }));
+    const reads = vi.spyOn(storage, "getItem");
+    const game = await boot(storage);
+    expect(game.bestLabels()).toEqual(["Local best 12345"]);
+    game.tick();
+    expect(reads.mock.calls.filter(([k]) => k === key)).toHaveLength(1);
+    game.press("ArrowRight");
+    expect(game.bestLabels()).toEqual(["Local best 9000"]);
+    game.press("ArrowLeft");
+    expect(game.bestLabels()).toEqual(["Local best 12345"]);
+    assertUnchanged();
+    game.press("Enter");
+    expect(game.picking()).toBe(1);
+    storage.data.set(key, '{"p1":[{"score":54321}]}');
+    game.press("Escape");
+    expect(game.bestLabels()).toEqual(["Local best 54321"]);
+  });
+
+  it("starts on the remembered mode and distinguishes zero from invalid data", async () => {
+    const { storage, assertUnchanged } = readOnlyStorage(JSON.stringify({
+      p1: "broken",
+      p2: [null, [], {}, ...["99", true, -1, 2.5, 2 ** 53, 0, 0].map(score => ({ score }))],
+    }));
+    storage.data.set("goodcat.playerCount", "2");
+    const game = await boot(storage);
+    expect(game.bestLabels()).toEqual(["Local best 0"]);
+    for (const [left, right] of [["1", "2"], ["a", "d"]]) {
+      game.press(left);
+      expect(game.bestLabels()).toEqual(empty);
+      game.press(right);
+      expect(game.bestLabels()).toEqual(["Local best 0"]);
+    }
+    assertUnchanged();
+  });
+
+  it.each([undefined, "{", "null", "[]", '{"p1":[],"p2":[{"score":-1},{"score":1e400}]}'])(
+    "leaves missing or invalid data untouched (%s)", async raw => {
+      const { storage, assertUnchanged } = readOnlyStorage(raw);
+      const game = await boot(storage);
+      expect(game.bestLabels()).toEqual(empty);
+      game.press("ArrowRight");
+      expect(game.bestLabels()).toEqual(empty);
+      assertUnchanged();
+      game.press("Enter");
+      expect(game.picking()).toBe(1);
+    },
+  );
+
+  it.each([undefined, "throwing-methods", "throwing-property"] as const)(
+    "keeps selection usable without storage (%s)", async storage => {
+      const game = await boot(storage);
+      expect(game.bestLabels()).toEqual(empty);
+      game.press("2");
+      expect(game.bestLabels()).toEqual(empty);
+      game.press("Enter");
+      game.press("Enter");
+      expect(game.picking()).toBe(2);
+    },
+  );
 });
