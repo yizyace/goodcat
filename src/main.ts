@@ -8,6 +8,7 @@ import { getHeroPowerDescriptionById } from "./heroPowerDescription";
 import { chooseRandomAvailableHero } from "./randomHeroSelection";
 import { RandomHeroUndo } from "./randomHeroUndo";
 import { readPlayerCountPreference, writePlayerCountPreference } from "./playerCountPreference";
+import { initialHeroSelectionIndex, readHeroSelectionPreference, writeHeroSelectionPreference } from "./heroSelectionPreference";
 import { readSoundMutedPreference, writeSoundMutedPreference, shouldToggleMute, type SoundController } from "./soundPreference";
 import { adjustAudioVolume, readAudioVolumeLevels, writeAudioVolumeLevels, type AudioChannel } from "./audioVolumePreference";
 import { subscribeToMotionPreference, type MotionPreference } from "./reducedMotion";
@@ -1048,11 +1049,16 @@ function updateModeSelect(): void {
     writePlayerCountPreference(mode);
     state = "character-select";
     charSelectingPlayer = 0;
-    charSelectIdx = 0;
+    const heroIds = CHARACTERS.map((hero) => hero.id);
+    charSelectIdx = initialHeroSelectionIndex(heroIds, readHeroSelectionPreference(safeHeroStorage(), 1, heroIds));
     randomUndo.clear();
     p1Char = null;
     p2Char = null;
   }
+}
+
+function safeHeroStorage(): Pick<Storage, "getItem" | "setItem"> | null {
+  try { return window.localStorage; } catch { return null; }
 }
 
 function isCharTaken(idx: number): boolean {
@@ -1100,14 +1106,20 @@ function updateCharSelect(): void {
     if (!selection) return;
     if (charSelectingPlayer === 0) {
       p1Char = selection.selected;
+      writeHeroSelectionPreference(safeHeroStorage(), 1, selection.selected.id);
       if (mode === 2) {
         charSelectingPlayer = 1;
-        charSelectIdx = selection.nextIndex;
+        const heroIds = CHARACTERS.map((hero) => hero.id);
+        const remembered = readHeroSelectionPreference(safeHeroStorage(), 2, heroIds);
+        charSelectIdx = remembered === null
+          ? selection.nextIndex
+          : initialHeroSelectionIndex(heroIds, remembered, [selection.selected.id]);
       } else {
         startGame();
       }
     } else {
       p2Char = selection.selected;
+      writeHeroSelectionPreference(safeHeroStorage(), 2, selection.selected.id);
       startGame();
     }
   }
