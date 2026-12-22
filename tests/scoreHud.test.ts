@@ -21,7 +21,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function boot(width: number) {
+type Store = Pick<Storage, "getItem" | "setItem">;
+
+async function boot(width: number, localStorage?: Store, expectedLarge = false) {
   vi.resetModules();
   const counts = await import("../src/game/kittenCounts");
   const roster = vi.spyOn(counts, "countKittens");
@@ -29,6 +31,7 @@ async function boot(width: number) {
   const height = 568;
   let now = 0;
   let large = false;
+  let firstLayout: boolean | undefined;
   let long = false;
   let frame: FrameRequestCallback;
   const listeners: Record<string, ((event: unknown) => void)[]> = {};
@@ -44,7 +47,9 @@ async function boot(width: number) {
         const rect = (left: number, w: number, h: number, y = top) =>
           ({ left, right: left + w, height: h, top: y, bottom: y + h });
         switch (id) {
-          case "hud": return rect(8, long ? Math.min(width - 16, 390) : large ? 170 : 120, large ? 38 : 26);
+          case "hud":
+            firstLayout ??= large;
+            return rect(8, long ? Math.min(width - 16, 390) : large ? 170 : 120, large ? 38 : 26);
           case "sound-indicator": return rect(width - 130, 120, 30);
           case "title": return rect(width / 2 - 95, 190, 28);
           case "help": return rect(6, width - 12, 72, height - 76);
@@ -55,7 +60,9 @@ async function boot(width: number) {
       },
     });
   }
+  vi.stubGlobal("localStorage", localStorage);
   vi.stubGlobal("window", {
+    localStorage,
     addEventListener(type: string, fn: (event: unknown) => void) { (listeners[type] ??= []).push(fn); },
     matchMedia: () => anything({ matches: false }),
   });
@@ -101,8 +108,10 @@ async function boot(width: number) {
     expect(parseFloat(node("game").style.height)).toBeCloseTo(Math.min(width / 1.5, height - above - below));
   }
   tick();
+  expect(firstLayout).toBe(expectedLarge);
+  expect(large).toBe(expectedLarge);
   press("l");
-  expect(large).toBe(false);
+  expect(large).toBe(expectedLarge);
   press("1"); press("Enter"); press("Enter");
   expect(node("kitten-counts").hidden).toBe(false);
   return {
@@ -172,4 +181,42 @@ it("clears held input on blur and ignores pause and countdown", async () => {
   g.press("c");
   g.press("l");
   expect(g.large()).toBe(false);
+});
+
+it.each([320, 390, 700, 701, 1280])("restores both sizes across reloads at %ipx", async width => {
+  const key = "goodcat.scoreSize";
+  const data = new Map([[key, "invalid"]]);
+  const storage = {
+    getItem: (name: string) => data.get(name) ?? null,
+    setItem: vi.fn((name: string, value: string) => { data.set(name, value); }),
+  };
+  const writes = () => storage.setItem.mock.calls.filter(([name]) => name === key);
+  const initial = await boot(width, storage);
+  initial.send("resize");
+  expect(writes()).toEqual([]);
+  initial.press("l");
+  expect(writes()).toEqual([[key, "large"]]);
+  for (const large of [true, false]) {
+    const game = await boot(width, storage, large);
+    game.checkLayout();
+    game.rescue();
+    expect(game.node("score").textContent).toBe((5000).toLocaleString());
+    game.checkLayout();
+    expect(writes()).toHaveLength(large ? 1 : 2);
+    if (large) game.press("l");
+  }
+  expect(writes()).toEqual([[key, "large"], [key, "normal"]]);
+});
+
+it.each([320, 390, 700, 701, 1280])("keeps session controls when storage fails at %ipx", async width => {
+  function denied(): never { throw new Error("blocked"); }
+  const game = await boot(width, { getItem: denied, setItem: denied });
+  for (const large of [true, false]) {
+    game.press("l");
+    expect(game.large()).toBe(large);
+    expect(game.node("title").textContent).toBe(large ? "Score large" : "Score normal");
+    game.rescue();
+    expect(game.node("score").textContent).toBe((large ? 5000 : 10000).toLocaleString());
+    game.checkLayout();
+  }
 });

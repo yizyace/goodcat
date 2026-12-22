@@ -1,0 +1,20 @@
+import type { ScoreSize } from "./scoreSize";
+
+export const SCORE_SIZE_STORAGE_KEY = "goodcat.scoreSize";
+
+export function readScoreSizePreference(storage?: Pick<Storage, "getItem">): ScoreSize | null {
+  try {
+    const value = (storage ?? globalThis.localStorage).getItem(SCORE_SIZE_STORAGE_KEY);
+    return value === "normal" || value === "large" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeScoreSizePreference(size: ScoreSize, storage?: Pick<Storage, "setItem">): void {
+  try {
+    (storage ?? globalThis.localStorage).setItem(SCORE_SIZE_STORAGE_KEY, size);
+  } catch {
+    // Keep the in-memory choice when storage is blocked or full.
+  }
+}

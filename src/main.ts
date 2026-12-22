@@ -1,3 +1,4 @@
+import { readScoreSizePreference, writeScoreSizePreference } from "./scoreSizePreference";
 import { nextScoreSize, type ScoreSize } from "./scoreSize";
 // Super Kitties — Kitty Rescue
 // 1- or 2-player canvas game. Pick a hero, chase the wandering kittens, save them all.
@@ -24,7 +25,8 @@ import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } fro
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
 const hud = document.getElementById("hud")!;
-let scoreSize: ScoreSize = "normal";
+let scoreSize: ScoreSize = readScoreSizePreference() ?? "normal";
+hud.classList.toggle("large", scoreSize === "large");
 let scoreKeyHeld = false;
 const scoreEl = document.getElementById("score")!;
 const kittenCountsEl = document.getElementById("kitten-counts")!;
@@ -468,6 +470,7 @@ window.addEventListener("keydown", (e) => {
     scoreKeyHeld = true;
     if (next !== scoreSize) {
       scoreSize = next;
+      writeScoreSizePreference(next);
       hud.classList.toggle("large", next === "large");
       headerFeedback = `Score ${next}`;
       headerFeedbackUntil = performance.now() + 1800;
