@@ -55,6 +55,14 @@ async function boot(storage: StorageMode) {
 
   const ctx = anything({ fillText: (text: string) => { drawn.push(String(text)); } });
   const elements = new Map<string, unknown>();
+  const writes: string[] = [];
+  const status = {
+    get textContent() { return writes.at(-1) ?? ""; },
+    set textContent(value: string) { writes.push(value); },
+  };
+  const counts = element();
+  elements.set("picker-announcement", status);
+  elements.set("kitten-counts", counts);
   const canvas = element({ width: 960, height: 640, getContext: () => ctx });
   const win: any = {
     addEventListener: (type: string, fn: (event: unknown) => void) => { (listeners[type] ??= []).push(fn); },
@@ -127,6 +135,11 @@ async function boot(storage: StorageMode) {
   }
   return {
     press,
+    tick,
+    frameText: () => drawn,
+    status,
+    writes,
+    counts,
     highlighted,
     picking,
     open(players: 1 | 2) { press(String(players)); press("Enter"); },
@@ -308,5 +321,60 @@ describe("unchanged behavior without usable memory", () => {
     expect(game.highlighted()).toBe("bitsy");
     game.press("Enter");
     expect(game.highlighted()).toBe("luna");
+  });
+});
+
+describe("picker heading and live announcement", () => {
+  const solo = "PLAYER 1 to pick — 0 of 1 confirmed";
+  const first = "PLAYER 1 to pick — 0 of 2 confirmed";
+  const second = "PLAYER 2 to pick — 1 of 2 confirmed";
+  type Screen = typeof solo | typeof first | typeof second | "menu" | "playing";
+
+  it.each(["Enter", " "])("tracks both modes with confirmation key %j", async (confirm) => {
+    const game = await boot(memoryStorage());
+    const expectedWrites: string[] = [];
+
+    function check(expected: Screen) {
+      const label = expected === "menu" || expected === "playing" ? "" : expected;
+      if (label !== (expectedWrites.at(-1) ?? "")) expectedWrites.push(label);
+      const frame = game.frameText();
+      expect(frame.filter(text => text.startsWith("PLAYER "))).toEqual(label ? [label] : []);
+      expect(game.status.textContent).toBe(label);
+      expect(game.writes).toEqual(expectedWrites);
+      expect(frame.includes("How many players?")).toBe(expected === "menu");
+      expect(game.counts.hidden).toBe(expected !== "playing");
+      if (expected === "playing") expect(game.counts.textContent).toMatch(/^Rescued: 0 · Remaining: [1-9]/);
+    }
+
+    function step(key: string, expected: Screen) {
+      game.press(key);
+      check(expected);
+      game.tick();
+      check(expected);
+    }
+
+    check("menu");
+    step("ArrowLeft", "menu");
+    step(confirm, solo);
+    step("ArrowRight", solo);
+    step("Escape", "menu");
+    step(confirm, solo);
+    step(confirm, "playing");
+    step("Escape", "menu");
+
+    step("ArrowRight", "menu");
+    step(confirm, first);
+    step("ArrowRight", first);
+    step(confirm, second);
+    step("ArrowLeft", second);
+    step("r", second);
+    step("Escape", second);
+    step("Escape", first);
+    step("Escape", "menu");
+    step(confirm, first);
+    step(confirm, second);
+    step("ArrowRight", second);
+    step(confirm, "playing");
+    step("Escape", "menu");
   });
 });

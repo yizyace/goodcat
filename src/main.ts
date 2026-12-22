@@ -1,3 +1,4 @@
+import { readinessLabel } from "./readiness";
 // Super Kitties — Kitty Rescue
 // 1- or 2-player canvas game. Pick a hero, chase the wandering kittens, save them all.
 import { ARROW_CONTROLS, CHARACTERS, createGameplayClock, expireMoonlightPower, GAMEPLAY_TIMING, rescueKittensInRadius, selectCharacter, WASD_CONTROLS, type Character, type Controls } from "./gameplay";
@@ -22,6 +23,7 @@ import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } fro
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
+const pickerAnnouncement = document.getElementById("picker-announcement")!;
 const scoreEl = document.getElementById("score")!;
 const kittenCountsEl = document.getElementById("kitten-counts")!;
 const soundIndicator = document.getElementById("sound-indicator")!;
@@ -1753,6 +1755,9 @@ function emitBossCaughtBurst(x: number, y: number): void {
 // --- Render --------------------------------------------------------------
 
 function render(): void {
+  const pickerLabel = state === "character-select" ? readinessLabel(mode, charSelectingPlayer) : "";
+  if (pickerAnnouncement.textContent !== pickerLabel) pickerAnnouncement.textContent = pickerLabel;
+
   const showCounts = state === "playing" || state === "intermission";
   if (kittenCountsEl.hidden === showCounts) { kittenCountsEl.hidden = !showCounts; updateResponsiveLayout(); }
   if (showCounts) {
@@ -1771,7 +1776,7 @@ function render(): void {
   if (smallTitle && smallTitle.textContent !== titleHint) { smallTitle.textContent = titleHint; updateResponsiveLayout(); }
   if (smallStatus && smallStatus.textContent !== statusHint) { smallStatus.textContent = statusHint; updateResponsiveLayout(); }
   if (state === "mode-select") renderModeSelect();
-  else if (state === "character-select") renderCharSelect();
+  else if (state === "character-select") renderCharSelect(pickerLabel);
   else if (state === "intermission") {
     renderPlaying();
     renderIntermissionOverlay();
@@ -2088,7 +2093,7 @@ function drawKeyboardGuide(): void {
   ctx.fillText("H or ESC: close guide", W / 2, H - 102);
 }
 
-function renderCharSelect(): void {
+function renderCharSelect(pickerLabel: string): void {
   drawTitleBackground();
 
   ctx.textAlign = "center";
@@ -2096,7 +2101,7 @@ function renderCharSelect(): void {
 
   ctx.fillStyle = "#fff";
   ctx.font = "bold 36px system-ui";
-  ctx.fillText(`PLAYER ${charSelectingPlayer + 1} — Choose your hero!`, W / 2, 70);
+  ctx.fillText(pickerLabel, W / 2, 70);
 
   const hint = getSelectionMovementHint(mode === 1 ? "solo" : charSelectingPlayer === 0 ? "coop-first" : "coop-second");
   ctx.fillStyle = "#fff";
