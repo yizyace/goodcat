@@ -21,6 +21,7 @@ import { countKittens } from "./game/kittenCounts";
 import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } from "./game/lastKittenCue";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
+const documentTitle = document.title;
 const app = document.getElementById("app")!;
 const scoreEl = document.getElementById("score")!;
 const kittenCountsEl = document.getElementById("kitten-counts")!;
@@ -85,6 +86,7 @@ const pauseController = createPauseController({
   onBlur: () => { keys.clear(); justPressed.clear(); },
   onCountdown: (digit) => { pauseCountdown = digit; },
   onChange: (paused) => {
+  document.title = paused ? `Paused ${documentTitle}` : documentTitle;
   pauseOverlay = paused;
   gameplayClock.setPaused(paused);
   syncGameplayHelpVisibility();
