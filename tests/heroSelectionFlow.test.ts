@@ -316,7 +316,8 @@ describe("unchanged behavior without usable memory", () => {
 
 describe("local best on mode selection", () => {
   const key = "goodcat.scoreboard.v1";
-  const empty = ["Local best — no score yet"];
+  const empty1P = ["Local best (1P) — no score yet"];
+  const empty2P = ["Local best (2P) — no score yet"];
 
   function readOnlyStorage(raw?: string) {
     const storage = memoryStorage();
@@ -338,19 +339,19 @@ describe("local best on mode selection", () => {
     }));
     const reads = vi.spyOn(storage, "getItem");
     const game = await boot(storage);
-    expect(game.bestLabels()).toEqual(["Local best 12345"]);
+    expect(game.bestLabels()).toEqual(["Local best (1P) 12345"]);
     game.tick();
     expect(reads.mock.calls.filter(([k]) => k === key)).toHaveLength(1);
     game.press("ArrowRight");
-    expect(game.bestLabels()).toEqual(["Local best 9000"]);
+    expect(game.bestLabels()).toEqual(["Local best (2P) 9000"]);
     game.press("ArrowLeft");
-    expect(game.bestLabels()).toEqual(["Local best 12345"]);
+    expect(game.bestLabels()).toEqual(["Local best (1P) 12345"]);
     assertUnchanged();
     game.press("Enter");
     expect(game.picking()).toBe(1);
     storage.data.set(key, '{"p1":[{"score":54321}]}');
     game.press("Escape");
-    expect(game.bestLabels()).toEqual(["Local best 54321"]);
+    expect(game.bestLabels()).toEqual(["Local best (1P) 54321"]);
   });
 
   it("starts on the remembered mode and distinguishes zero from invalid data", async () => {
@@ -360,12 +361,12 @@ describe("local best on mode selection", () => {
     }));
     storage.data.set("goodcat.playerCount", "2");
     const game = await boot(storage);
-    expect(game.bestLabels()).toEqual(["Local best 0"]);
+    expect(game.bestLabels()).toEqual(["Local best (2P) 0"]);
     for (const [left, right] of [["1", "2"], ["a", "d"]]) {
       game.press(left);
-      expect(game.bestLabels()).toEqual(empty);
+      expect(game.bestLabels()).toEqual(empty1P);
       game.press(right);
-      expect(game.bestLabels()).toEqual(["Local best 0"]);
+      expect(game.bestLabels()).toEqual(["Local best (2P) 0"]);
     }
     assertUnchanged();
   });
@@ -374,9 +375,9 @@ describe("local best on mode selection", () => {
     "leaves missing or invalid data untouched (%s)", async raw => {
       const { storage, assertUnchanged } = readOnlyStorage(raw);
       const game = await boot(storage);
-      expect(game.bestLabels()).toEqual(empty);
+      expect(game.bestLabels()).toEqual(empty1P);
       game.press("ArrowRight");
-      expect(game.bestLabels()).toEqual(empty);
+      expect(game.bestLabels()).toEqual(empty2P);
       assertUnchanged();
       game.press("Enter");
       expect(game.picking()).toBe(1);
@@ -386,9 +387,9 @@ describe("local best on mode selection", () => {
   it.each([undefined, "throwing-methods", "throwing-property"] as const)(
     "keeps selection usable without storage (%s)", async storage => {
       const game = await boot(storage);
-      expect(game.bestLabels()).toEqual(empty);
+      expect(game.bestLabels()).toEqual(empty1P);
       game.press("2");
-      expect(game.bestLabels()).toEqual(empty);
+      expect(game.bestLabels()).toEqual(empty2P);
       game.press("Enter");
       game.press("Enter");
       expect(game.picking()).toBe(2);

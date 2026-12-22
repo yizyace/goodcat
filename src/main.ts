@@ -2076,7 +2076,7 @@ function renderModeSelect(): void {
 
   ctx.fillStyle = "#fff";
   ctx.font = "bold 24px system-ui";
-  const bestLabel = localBest === null ? "Local best — no score yet" : `Local best ${localBest}`;
+  const bestLabel = `Local best (${modeSelectIdx + 1}P) ${localBest ?? "— no score yet"}`;
   ctx.fillText(bestLabel, W / 2, (optionsY + 50 + H - 132) / 2);
 
   ctx.font = "20px system-ui";
