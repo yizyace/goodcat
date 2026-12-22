@@ -58,11 +58,32 @@
         color: #fff; font-size: 15px; font-weight: 800;
         text-shadow: 1px 1px #000; pointer-events: none;
       }
-      #help {
+      #game-footer {
         position: fixed;
         bottom: 12px;
         left: 50%;
         transform: translateX(-50%);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: max-content;
+        max-width: calc(100vw - 24px);
+        z-index: 3;
+      }
+      #hints-toggle {
+        flex: none;
+        min-height: 44px;
+        padding: 0 12px;
+        border: 2px solid #ffd0e8;
+        border-radius: 14px;
+        background: #24143d;
+        color: white;
+        font: 700 15px system-ui;
+        cursor: pointer;
+      }
+      #hints-toggle[aria-pressed="true"] { background: #ffd0e8; color: #24143d; }
+      #hints-toggle:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+      #help {
         font-size: 18px;
         font-weight: 700;
         text-shadow: 1px 1px 0 #000;
@@ -97,7 +118,7 @@
         #hud { font-size: 13px; left: 8px; }
         #kitten-counts { left: 8px; right: 8px; font-size: 13px; padding: 3px 5px; text-align:center; }
         #sound-indicator { right: 8px; font-size: 13px; padding: 4px 6px; }
-        #help { font-size: 13px; padding: 4px 6px; bottom: 2px; width: calc(100vw - 12px); }
+        #help { font-size: 13px; padding: 4px 6px; }
       }
       #small-title, #small-status { display:none; }
       @media (max-width: 700px) {
@@ -110,8 +131,8 @@
         #sound-indicator { top:4px; }
         #help { line-height:16px; }
       }
-      @media (min-width: 701px) {
-        #help { bottom: 12px; }
+      @media (max-width: 700px) {
+        #game-footer { bottom: 6px; }
       }
     </style>
   </head>
@@ -124,7 +145,10 @@
     <div id="title">Super Kitties 🦸‍♀️</div>
     <div id="sound-indicator" aria-live="polite"></div>
     <div id="small-title"></div><div id="small-status"></div>
-    <div id="help">P1: Arrows · P2: WASD · Save the kittens together!</div>
+    <div id="game-footer">
+      <div id="help">P1: Arrows · P2: WASD · Save the kittens together!</div>
+      <button id="hints-toggle" type="button" aria-pressed="true" hidden>Hints</button>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
