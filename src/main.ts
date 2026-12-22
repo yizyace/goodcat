@@ -15,9 +15,9 @@ import { subscribeToMotionPreference, type MotionPreference } from "./reducedMot
 import { createLowFlashPreference } from "./lowFlash";
 import { createHighContrastPreference } from "./highContrast";
 import { PLAYER_MARKERS, placePlayerMarker } from "./playerMarker";
-import { initialScoreSize, nextScoreSize, scoreView, type ScoreSize } from "./scoreSize";
-import { readScoreSizePreference, writeScoreSizePreference } from "./scoreSizePreference";
-import { computeLayout, needsScoreRow } from "./layout";
+import { resolveScoreSize, nextScoreSize, scoreView, type ScoreSize } from "./scoreSize";
+import { clearScoreSizePreference, readScoreSizePreference, writeScoreSizePreference } from "./scoreSizePreference";
+import { computeLayout, needsScoreRow, scoreFooter } from "./layout";
 import { readHelpPreference, writeHelpPreference, shouldToggleHelp } from "./helpPreference";
 import { countKittens } from "./game/kittenCounts";
 import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } from "./game/lastKittenCue";
@@ -29,7 +29,12 @@ const kittenCountsEl = document.getElementById("kitten-counts")!;
 const soundIndicator = document.getElementById("sound-indicator")!;
 let gameplayHelpVisible = readHelpPreference().visible;
 const gameplayHelp = document.getElementById("help")!;
+const resetScore = document.getElementById("reset-score")!;
+let scoreOverride: ScoreSize | null = readScoreSizePreference();
+const effectiveScoreSize = () => resolveScoreSize(scoreOverride, innerWidth);
+
 function updateResponsiveLayout(): void {
+  scoreEl.classList.toggle("large", effectiveScoreSize() === "large");
   const narrow = innerWidth < 701;
   const help = gameplayHelp;
   const titleBand = document.getElementById("small-title")!;
@@ -53,8 +58,11 @@ function updateResponsiveLayout(): void {
   const titleHeight = titleBand.getBoundingClientRect().height || 16;
   const statusTop = titleTop + titleHeight + 2;
   const above = narrow ? statusTop + (statusBand.getBoundingClientRect().height || 16) + 8 : countsBand.hidden ? Math.max(44, firstRowBottom + 4) : countsBottom + 8;
-  const helpTop = help.hidden ? innerHeight - 34 : help.getBoundingClientRect().top;
-  const below = Math.ceil(innerHeight - helpTop + 8);
+  const { resetBottom, spaceBelow: below } = scoreFooter(
+    help.hidden ? null : innerHeight - help.getBoundingClientRect().top,
+    resetScore.getBoundingClientRect().height,
+  );
+  resetScore.style.bottom = `${resetBottom}px`;
   const r = computeLayout({ viewportWidth: innerWidth, viewportHeight: innerHeight, canvasWidth: canvas.width, canvasHeight: canvas.height, spaceAbove: above, spaceBelow: below, desktopThreshold: 700 });
   app.style.inset = `${above}px 0 ${below}px`;
   if (narrow) { document.documentElement.style.setProperty("--header-top", `${titleTop}px`); document.documentElement.style.setProperty("--status-top", `${statusTop}px`); }
@@ -354,11 +362,17 @@ const KITTEN_COLORS = ["#fff4d6", "#cdb6ff", "#b6f0ff", "#ffd6e8", "#d6ffc7", "#
 const PARTICLE_COLORS = ["#ff7ab8", "#ffb3d9", "#ffd166", "#fff3a3", "#b39dff", "#a8e6ff"];
 
 let score = 0;
-let scoreSize: ScoreSize = readScoreSizePreference() ?? initialScoreSize;
+resetScore.addEventListener("click", () => {
+  scoreOverride = null;
+  clearScoreSizePreference();
+  headerFeedback = "Score automatic";
+  headerFeedbackUntil = performance.now() + 1800;
+  renderScore();
+});
+
 function renderScore(): void {
-  const view = scoreView(score, scoreSize);
+  const view = scoreView(score, effectiveScoreSize());
   scoreEl.textContent = view.text;
-  scoreEl.classList.toggle("large", view.large);
   updateResponsiveLayout();
 }
 renderScore();
@@ -452,18 +466,20 @@ const GAME_KEYS = new Set([
 const volumeKeys = new Set(["j", "k", "u", "i"]);
 window.addEventListener("keydown", (e) => {
   const target = e.target;
+  if (target === resetScore && (e.key === " " || e.key === "Enter")) return;
   const editing = state === "score-entry" || (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
+  const scoreSize = effectiveScoreSize();
   const nextSize = nextScoreSize(scoreSize, {
     key: e.key, repeat: e.repeat, editing,
     ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, shiftKey: e.shiftKey,
     activePlay: state === "playing" && !pauseController.paused && pauseController.countdown === null,
   });
   if (nextSize !== scoreSize) {
-    scoreSize = nextSize;
-    headerFeedback = `Score ${scoreSize}`;
+    scoreOverride = nextSize;
+    headerFeedback = `Score ${nextSize}`;
     headerFeedbackUntil = performance.now() + 1800;
     renderScore();
-    writeScoreSizePreference(scoreSize);
+    writeScoreSizePreference(nextSize);
     e.preventDefault();
     return;
   }
@@ -2118,7 +2134,7 @@ function drawKeyboardGuide(): void {
   ctx.fillStyle = "#fff"; ctx.font = "bold 20px system-ui";
   ctx.fillText("P  Pause / resume     ·     C  Start countdown", W / 2, 426);
   ctx.fillText("R  Restart     ·     T  Return to title while paused", W / 2, 462);
-  ctx.fillText("During play: H  Toggle hints     ·     G  Toggle score size", W / 2, 498);
+  ctx.fillText("Play: H hints · G score size · Reset score size to automatic below the game", W / 2, 498);
   ctx.fillStyle = "#ffd0e8"; ctx.font = "bold 20px system-ui";
   ctx.fillText("H or ESC: close guide", W / 2, H - 102);
 }

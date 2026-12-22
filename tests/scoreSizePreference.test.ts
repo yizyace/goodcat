@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { initialScoreSize, nextScoreSize, scoreView } from "../src/scoreSize";
-import { readScoreSizePreference, writeScoreSizePreference } from "../src/scoreSizePreference";
+import { resolveScoreSize, initialScoreSize, nextScoreSize, scoreView } from "../src/scoreSize";
+import { clearScoreSizePreference, readScoreSizePreference, writeScoreSizePreference } from "../src/scoreSizePreference";
 
 const press = {
   key: "g", activePlay: true, editing: false, repeat: false,
@@ -72,4 +72,40 @@ it.each([true, false])("keeps toggling after failed writes with readable storage
     expect(size).toBe(expected);
     expect(readScoreSizePreference(storage)).toBe(saved);
   }
+});
+
+it.each([320, 390, 700, 701, 1280])("keeps automatic sizing until a fresh G at %i", width => {
+  const automatic = width <= 700 ? "large" : "normal";
+  const rotated = width <= 700 ? 844 : 390;
+  for (const getItem of [() => null, () => "invalid", blocked]) {
+    const storage = { getItem, setItem: vi.fn() };
+    const current = resolveScoreSize(readScoreSizePreference(storage), width);
+    expect(current).toBe(automatic);
+    expect(nextScoreSize(current, { ...press, repeat: true })).toBe(current);
+    expect(storage.setItem).not.toHaveBeenCalled();
+  }
+
+  const data = new Map([["sound", "on"]]);
+  const storage = {
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => data.set(key, value),
+    removeItem: (key: string) => data.delete(key),
+  };
+  const reload = (w: number) => resolveScoreSize(readScoreSizePreference(storage), w);
+  for (const expected of [automatic === "large" ? "normal" : "large", automatic]) {
+    const selected = nextScoreSize(reload(width), press);
+    writeScoreSizePreference(selected, storage);
+    expect(reload(width)).toBe(expected);
+    expect(reload(rotated)).toBe(expected);
+  }
+  clearScoreSizePreference(storage);
+  expect(data).toEqual(new Map([["sound", "on"]]));
+  expect(reload(width)).toBe(automatic);
+  expect(reload(rotated)).not.toBe(automatic);
+  expect(reload(width)).toBe(automatic);
+});
+
+it("tolerates failed removal and allows another manual choice", () => {
+  clearScoreSizePreference({ removeItem: blocked });
+  expect(nextScoreSize(resolveScoreSize(null, 390), press)).toBe("normal");
 });

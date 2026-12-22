@@ -32,6 +32,21 @@
         touch-action: none;
       }
       #score.large { font-size: 1.4em; }
+      #reset-score {
+        position: fixed;
+        left: 50%;
+        transform: translateX(-50%);
+        width: max-content;
+        max-width: calc(100vw - 16px);
+        padding: 5px 12px;
+        border: 1px solid #ffd0e8;
+        border-radius: 14px;
+        background: #402961;
+        color: white;
+        font: bold 13px system-ui;
+        cursor: pointer;
+      }
+      #reset-score:focus-visible { outline: 2px solid white; outline-offset: 2px; }
       #hud {
         position: fixed;
         top: 8px;
@@ -125,6 +140,7 @@
     <div id="title">Super Kitties 🦸‍♀️</div>
     <div id="sound-indicator" aria-live="polite"></div>
     <div id="small-title"></div><div id="small-status"></div>
+    <button type="button" id="reset-score">Reset score size to automatic</button>
     <div id="help">P1: Arrows · P2: WASD · Save the kittens together! · G: Score size during play</div>
     <script type="module" src="/src/main.ts"></script>
   </body>

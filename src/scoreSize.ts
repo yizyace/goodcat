@@ -14,3 +14,7 @@ export function nextScoreSize(current: ScoreSize, input: ScoreKey): ScoreSize {
 export function scoreView(points: number, size: ScoreSize) {
   return { text: points.toLocaleString(), large: size === "large" };
 }
+
+export function resolveScoreSize(override: ScoreSize | null, viewportWidth: number): ScoreSize {
+  return override ?? (viewportWidth <= 700 ? "large" : initialScoreSize);
+}

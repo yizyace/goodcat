@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeLayout, needsScoreRow, type LayoutInput } from '../src/layout';
+import { computeLayout, needsScoreRow, scoreFooter, type LayoutInput } from '../src/layout';
 
 const base: LayoutInput = {
   viewportWidth: 960, viewportHeight: 640, canvasWidth: 960, canvasHeight: 640,
@@ -108,4 +108,35 @@ describe('score clearance', () => {
       expect(spaceAbove + result.canvasCssHeight).toBeLessThanOrEqual(height - spaceBelow);
     });
   });
+});
+
+it.each([
+  [1280, 800, 550], [390, 844, 274], [844, 390, 330],
+  [320, 568, 204], [568, 320, 452], [260, 568, 144],
+])('reserves reset and hint space through score changes at %ix%i', (width, height, left) => {
+  const phone = width <= 700;
+  // Measured-edge fixtures for 0, 5,000, 315,000 and a new round.
+  const modes = phone ? [[86, 121, 140, 86], [90, 138, 164, 90]]
+    : [[130, 180, 206, 130], [136, 208, 238, 136]];
+  for (const edges of modes) {
+    expect(edges.map(right => needsScoreRow(right, left))).toEqual(
+      [false, false, width === 260 && edges === modes[1], false]);
+    for (const right of edges) {
+      expect(right).toBeLessThan(width);
+      const soundTop = needsScoreRow(right, left) ? 48 : 8;
+      if (right + 4 > left) expect(soundTop).toBeGreaterThan(44);
+      const countsBottom = Math.max(44, soundTop + 30) + 4 + 30;
+      const spaceAbove = countsBottom + (phone ? 94 : 8);
+      for (const helpHeight of [0, phone ? 72 : 58]) {
+        const helpInset = helpHeight ? helpHeight + (phone ? 2 : 12) : null;
+        const { resetBottom, spaceBelow } = scoreFooter(helpInset, 30);
+        expect(resetBottom).toBeGreaterThanOrEqual((helpInset ?? 0) + 6);
+        const resetTop = height - resetBottom - 30;
+        const result = L({ viewportWidth: width, viewportHeight: height, spaceAbove,
+          spaceBelow });
+        expect(result.canvasCssHeight).toBeGreaterThan(0);
+        expect(spaceAbove + result.canvasCssHeight).toBeLessThanOrEqual(resetTop - 8);
+      }
+    }
+  }
 });

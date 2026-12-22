@@ -18,3 +18,11 @@ export function writeScoreSizePreference(size: ScoreSize, storage?: Pick<Storage
     // The in-memory choice still applies when storage is blocked or full.
   }
 }
+
+export function clearScoreSizePreference(storage?: Pick<Storage, "removeItem">): void {
+  try {
+    (storage ?? globalThis.localStorage).removeItem(SCORE_SIZE_STORAGE_KEY);
+  } catch {
+    // Automatic sizing still applies for this session.
+  }
+}

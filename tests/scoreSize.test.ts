@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { initialScoreSize, nextScoreSize, scoreView, type ScoreKey } from "../src/scoreSize";
+import { resolveScoreSize, initialScoreSize, nextScoreSize, scoreView, type ScoreKey } from "../src/scoreSize";
 
 const press: ScoreKey = {
   key: "g", activePlay: true, editing: false, repeat: false,
@@ -35,3 +35,13 @@ it.each([{ activePlay: false }, { editing: true }, { key: "h" }, { ctrlKey: true
       expect(nextScoreSize(size, { ...press, ...flags })).toBe(size);
     }
   });
+
+it("tracks width in both directions unless explicitly pinned", () => {
+  const widths = [1280, 701, 700, 390, 320, 844, 390, 1280];
+  expect(widths.map(width => resolveScoreSize(null, width))).toEqual([
+    "normal", "normal", "large", "large", "large", "normal", "large", "normal",
+  ]);
+  for (const size of ["normal", "large"] as const) {
+    for (const width of widths) expect(resolveScoreSize(size, width)).toBe(size);
+  }
+});

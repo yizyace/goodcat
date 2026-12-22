@@ -9,3 +9,8 @@ export function computeLayout(input: LayoutInput): LayoutResult {
 export function needsScoreRow(scoreRight: number, nextLeft: number): boolean {
   return scoreRight + 4 > nextLeft;
 }
+
+export function scoreFooter(helpInset: number | null, resetHeight: number) {
+  const resetBottom = helpInset === null ? 8 : Math.ceil(helpInset) + 6;
+  return { resetBottom, spaceBelow: resetBottom + Math.ceil(resetHeight) + 8 };
+}
