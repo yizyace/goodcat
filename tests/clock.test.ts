@@ -12,24 +12,27 @@ afterEach(() => {
 async function bootClock() {
   vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
   const button = Object.assign(new EventTarget(), { setAttribute: vi.fn() });
+  const reset = Object.assign(new EventTarget(), { hidden: true });
   const display = { hidden: true, textContent: "" };
   const score = { textContent: "123" };
   const elements = new Map<string, unknown>([
-    ["clock-toggle", button], ["elapsed-time", display], ["score", score],
+    ["clock-toggle", button], ["clock-reset", reset], ["elapsed-time", display], ["score", score],
   ]);
   vi.stubGlobal("document", { getElementById: (id: string) => elements.get(id) });
   await import("../src/clock");
   function click() {
     button.dispatchEvent(new Event("click"));
+    expect(reset.hidden).toBe(display.hidden);
     expect(button.setAttribute).toHaveBeenLastCalledWith("aria-pressed", String(!display.hidden));
     expect(vi.getTimerCount()).toBe(display.hidden ? 0 : 1);
   }
-  return { button, display, click, elements, score };
+  return { button, reset, display, click, elements, score };
 }
 
 it("starts hidden and follows page seconds across toggles", async () => {
   const html = readFileSync("index.html", "utf8");
   expect(html).toMatch(/<button type="button" id="clock-toggle" aria-label="Elapsed time" aria-pressed="false" aria-controls="elapsed-time"/);
+  expect(html).toMatch(/<button type="button" id="clock-reset" aria-label="Reset timer"[^>]* hidden>/);
   expect(html).toMatch(/id="elapsed-time"[^>]* hidden/);
   const { display, click, score } = await bootClock();
   expect(display.hidden).toBe(true);
@@ -54,15 +57,48 @@ it("starts hidden and follows page seconds across toggles", async () => {
   expect(score.textContent).toBe("123");
 });
 
-it("keeps activation keys out of menus without canceling native clicks", async () => {
-  const { button, display } = await bootClock();
+it("counts hidden seconds across repeated resets and ticks from each new start", async () => {
+  const { display, click, reset } = await bootClock();
+  expect(reset.hidden).toBe(true);
+  vi.advanceTimersByTime(5400);
+  click();
+  expect(display.textContent).toBe("00:05");
+  click();
+  vi.advanceTimersByTime(3000);
+  click();
+  expect(display.textContent).toBe("00:08");
+
+  function resetAndCheckTick() {
+    expect(reset.hidden).toBe(false);
+    reset.dispatchEvent(new Event("click"));
+    expect(vi.getTimerCount()).toBe(1);
+    expect(display.textContent).toBe("00:00");
+    vi.advanceTimersByTime(999);
+    expect(display.textContent).toBe("00:00");
+    vi.advanceTimersByTime(1);
+    expect(display.textContent).toBe("00:01");
+  }
+  resetAndCheckTick();
+  click();
+  vi.advanceTimersByTime(4000);
+  click();
+  expect(display.textContent).toBe("00:05");
+  vi.advanceTimersByTime(250);
+  resetAndCheckTick();
+  click();
+});
+
+it.each(["button", "reset"] as const)("keeps %s activation keys out of menus without canceling native clicks", async (control) => {
+  const clock = await bootClock();
+  clock.click();
+  const button = clock[control];
   for (const key of [" ", "Enter", "Tab", "ArrowLeft"]) {
     const event = Object.assign(new Event("keydown", { cancelable: true }), { key });
     const stop = vi.spyOn(event, "stopPropagation");
     button.dispatchEvent(event);
     expect(stop).toHaveBeenCalledTimes([" ", "Enter"].includes(key) ? 1 : 0);
     expect(event.defaultPrevented).toBe(false);
-    expect(display.hidden).toBe(true);
+    expect(clock.display.hidden).toBe(false);
   }
 });
 
@@ -94,7 +130,7 @@ function element(extra: Record<string, unknown> = {}) {
 
 async function play(toggle: boolean) {
   vi.resetModules();
-  const { elements, click, score } = await bootClock();
+  const { elements, click, reset, score } = await bootClock();
   const gameplay = await import("../src/gameplay");
   const createClock = vi.spyOn(gameplay, "createGameplayClock");
   const win = Object.assign(new EventTarget(), {
@@ -137,7 +173,10 @@ async function play(toggle: boolean) {
   expect(score.textContent).toBe("0");
   vi.advanceTimersByTime(1200);
   press("p");
-  if (toggle) click();
+  if (toggle) {
+    click();
+    reset.dispatchEvent(new Event("click"));
+  }
   vi.advanceTimersByTime(3000);
   if (toggle) click();
   expect(score.textContent).toBe("0");

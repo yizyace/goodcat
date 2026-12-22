@@ -6,7 +6,7 @@
 
 .clock {
   display: grid;
-  /* Keep both the readout and a future reset button in the measured HUD. */
+  /* Keep both the readout and the reset button in the measured HUD. */
   grid-template-columns: 30px minmax(6ch, auto) 30px;
   align-items: center;
   gap: 4px;
@@ -14,7 +14,7 @@
   letter-spacing: normal;
 }
 
-.clock button {
+.clock button:not([hidden]) {
   display: grid;
   place-items: center;
   height: 30px;
