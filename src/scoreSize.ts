@@ -18,3 +18,11 @@ export function scoreView(points: number, size: ScoreSize) {
 export function resolveScoreSize(override: ScoreSize | null, viewportWidth: number): ScoreSize {
   return override ?? (viewportWidth <= 700 ? "large" : initialScoreSize);
 }
+
+export function bindScoreReset(button: Pick<HTMLElement, "addEventListener" | "blur">, reset: () => void): void {
+  button.addEventListener("click", (event) => {
+    // Keyboard activation has zero clicks. Keep focus for keyboard users.
+    if (event.detail > 0) button.blur();
+    reset();
+  });
+}

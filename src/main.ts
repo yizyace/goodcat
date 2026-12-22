@@ -15,7 +15,7 @@ import { subscribeToMotionPreference, type MotionPreference } from "./reducedMot
 import { createLowFlashPreference } from "./lowFlash";
 import { createHighContrastPreference } from "./highContrast";
 import { PLAYER_MARKERS, placePlayerMarker } from "./playerMarker";
-import { resolveScoreSize, nextScoreSize, scoreView, type ScoreSize } from "./scoreSize";
+import { bindScoreReset, resolveScoreSize, nextScoreSize, scoreView, type ScoreSize } from "./scoreSize";
 import { clearScoreSizePreference, readScoreSizePreference, writeScoreSizePreference } from "./scoreSizePreference";
 import { computeLayout, needsScoreRow, scoreFooter } from "./layout";
 import { readHelpPreference, writeHelpPreference, shouldToggleHelp } from "./helpPreference";
@@ -362,7 +362,7 @@ const KITTEN_COLORS = ["#fff4d6", "#cdb6ff", "#b6f0ff", "#ffd6e8", "#d6ffc7", "#
 const PARTICLE_COLORS = ["#ff7ab8", "#ffb3d9", "#ffd166", "#fff3a3", "#b39dff", "#a8e6ff"];
 
 let score = 0;
-resetScore.addEventListener("click", () => {
+bindScoreReset(resetScore, () => {
   scoreOverride = null;
   clearScoreSizePreference();
   headerFeedback = "Score automatic";

@@ -1,5 +1,5 @@
-import { expect, it } from "vitest";
-import { resolveScoreSize, initialScoreSize, nextScoreSize, scoreView, type ScoreKey } from "../src/scoreSize";
+import { expect, it, vi } from "vitest";
+import { bindScoreReset, resolveScoreSize, initialScoreSize, nextScoreSize, scoreView, type ScoreKey } from "../src/scoreSize";
 
 const press: ScoreKey = {
   key: "g", activePlay: true, editing: false, repeat: false,
@@ -44,4 +44,16 @@ it("tracks width in both directions unless explicitly pinned", () => {
   for (const size of ["normal", "large"] as const) {
     for (const width of widths) expect(resolveScoreSize(size, width)).toBe(size);
   }
+});
+
+it.each([
+  { activation: "pointer", detail: 1, blurs: 1 },
+  { activation: "keyboard", detail: 0, blurs: 0 },
+])("releases Enter and Space to the game only after a pointer reset ($activation)", ({ detail, blurs }) => {
+  const resetScore = Object.assign(new EventTarget(), { blur: vi.fn() });
+  const reset = vi.fn();
+  bindScoreReset(resetScore, reset);
+  resetScore.dispatchEvent(Object.assign(new Event("click"), { detail }));
+  expect(reset).toHaveBeenCalledOnce();
+  expect(resetScore.blur).toHaveBeenCalledTimes(blurs);
 });
