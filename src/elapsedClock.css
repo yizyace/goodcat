@@ -1,0 +1,46 @@
+#hud, #clock-controls, #elapsed-panel:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+#hud {
+  max-width: calc(50vw - 112px);
+}
+#clock-controls {
+  font-size: 14px;
+  letter-spacing: normal;
+  font-variant-numeric: tabular-nums;
+}
+#clock-controls button {
+  pointer-events: auto;
+  cursor: pointer;
+  border: 1px solid #ffd0e8;
+  border-radius: 8px;
+  background: #24143d;
+  color: white;
+  font: 700 13px system-ui;
+  min-height: 30px;
+}
+#clock-controls button[aria-pressed="true"] {
+  background: #ffd0e8;
+  color: #24143d;
+}
+#clock-controls button:focus-visible {
+  outline: 2px solid #ffdf78;
+  outline-offset: 2px;
+}
+@media (max-width: 700px) {
+  #clock-controls { min-width: 0; }
+  #clock-controls button { min-height: 36px; }
+}
+@media (min-width: 701px) and (max-width: 900px) {
+  #hud {
+    font-size: 13px;
+    letter-spacing: normal;
+  }
+  #clock-controls button {
+    font-size: 12px;
+    padding-inline: 4px;
+  }
+}
