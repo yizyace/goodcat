@@ -2,7 +2,7 @@
 // 1- or 2-player canvas game. Pick a hero, chase the wandering kittens, save them all.
 import { ARROW_CONTROLS, CHARACTERS, createGameplayClock, expireMoonlightPower, GAMEPLAY_TIMING, rescueKittensInRadius, selectCharacter, WASD_CONTROLS, type Character, type Controls } from "./gameplay";
 import { createPauseController } from "./game/pause";
-import { handleGuideKey } from "./keyboardGuide";
+import { handleGuideKey, type GuidePage } from "./keyboardGuide";
 import { getSelectionMovementHint } from "./selectionMovementHint";
 import { getHeroPowerDescriptionById } from "./heroPowerDescription";
 import { chooseRandomAvailableHero } from "./randomHeroSelection";
@@ -250,7 +250,7 @@ function trackMedia(media: HTMLAudioElement): void {
 soundIndicator.textContent = muted ? "Sound Off · M" : "Sound On · M";
 let mode: 1 | 2 = 1;
 let modeSelectIdx: 0 | 1 = readPlayerCountPreference() === 1 ? 0 : 1;
-let guideOpen = false;
+let guidePage: GuidePage | null = null;
 let charSelectIdx = 0;
 let charSelectingPlayer = 0;
 const randomUndo = new RandomHeroUndo();
@@ -476,17 +476,21 @@ window.addEventListener("keydown", (e) => {
   }
   // First keypress unlocks audio and starts the looping theme song.
   ensureThemeMusic();
-  if (guideOpen || state === "mode-select") {
+  if (guidePage || state === "mode-select") {
     const guideResult = handleGuideKey({
-      screen: guideOpen ? "guide" : "title",
+      ...(guidePage ? { screen: "guide", page: guidePage } : { screen: "title" }),
       playerCount: mode,
       highlightedPlayerCount: modeSelectIdx === 0 ? 1 : 2,
     }, k, e.repeat);
-  if (guideResult.action === "open" || guideResult.action === "close") {
-    guideOpen = guideResult.action === "open";
-    keys.clear(); justPressed.clear(); e.preventDefault(); return;
-  }
-    if (guideResult.action === "ignore") { e.preventDefault(); return; }
+    if (guideResult.action !== "none") {
+      guidePage = guideResult.state.screen === "guide" ? guideResult.state.page : null;
+      if (guideResult.action === "open" || guideResult.action === "close") {
+        keys.clear();
+        justPressed.clear();
+      }
+      e.preventDefault();
+      return;
+    }
   }
   if (e.repeat) {
     if (GAME_KEYS.has(k)) e.preventDefault();
@@ -1766,7 +1770,7 @@ function render(): void {
   const smallTitle = document.getElementById("small-title");
   const smallStatus = document.getElementById("small-status");
   const pauseConfirmationHint = pauseController.confirmingRestart || pauseController.confirmingReturnToTitle ? "Enter confirm · Escape cancel" : "P resume · C countdown · R restart · T title";
-  const titleHint = `${titleText} · ${guideOpen ? "H/Escape close guide" : state === "mode-select" ? "←/→ players · Enter play · H guide" : state === "character-select" ? "←/→ choose · Enter confirm" : pauseOverlay ? pauseConfirmationHint : "P pause"}`;
+  const titleHint = `${titleText} · ${guidePage ? "H/Escape close guide" : state === "mode-select" ? "←/→ players · Enter play · H guide" : state === "character-select" ? "←/→ choose · Enter confirm" : pauseOverlay ? pauseConfirmationHint : "P pause"}`;
   const statusHint = `${volumeFeedback && performance.now() < volumeFeedbackUntil ? volumeFeedback : `Music ${volumeLevels.music}% (J/K) · Effects ${volumeLevels.effects}% (U/I)`} · V contrast ${highContrast.enabled ? "On" : "Off"} · F low flash ${lowFlash.enabled ? "On" : "Off"} · M sound ${muted ? "Off" : "On"}`;
   if (smallTitle && smallTitle.textContent !== titleHint) { smallTitle.textContent = titleHint; updateResponsiveLayout(); }
   if (smallStatus && smallStatus.textContent !== statusHint) { smallStatus.textContent = statusHint; updateResponsiveLayout(); }
@@ -2008,7 +2012,7 @@ function roundRect(x: number, y: number, w: number, h: number, r: number): void 
 
 function renderModeSelect(): void {
   drawTitleBackground();
-  if (guideOpen) { drawKeyboardGuide(); return; }
+  if (guidePage) { drawKeyboardGuide(guidePage); return; }
 
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -2062,30 +2066,44 @@ function drawVolumeStatus(): void {
   ctx.restore();
 }
 
-function drawKeyboardGuide(): void {
+function drawKeyboardGuide(page: GuidePage): void {
   ctx.fillStyle = "rgba(12, 18, 46, 0.88)";
   roundRect(90, 70, W - 180, H - 140, 22); ctx.fill();
   ctx.strokeStyle = "#ffd166"; ctx.lineWidth = 4;
   roundRect(90, 70, W - 180, H - 140, 22); ctx.stroke();
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.fillStyle = "#ffe08a"; ctx.font = "bold 38px system-ui"; ctx.fillText("KEYBOARD GUIDE", W / 2, 112);
-  ctx.fillStyle = "#fff"; ctx.font = "bold 21px system-ui";
-  const rows = [
-    "P1 movement     ↑  ↓  ←  →",
-    "P2 movement     W  A  S  D",
-    "CHOOSE     ← → or A / D",
-    "CONFIRM     ENTER or SPACE",
-    "POWER     Collect a glowing orb to activate your hero's power",
-  ];
-  rows.forEach((row, i) => ctx.fillText(row, W / 2, 164 + i * 40));
-  ctx.fillStyle = "#ffe08a"; ctx.font = "bold 22px system-ui";
-  ctx.fillText("PAUSE CONTROLS", W / 2, 390);
-  ctx.fillStyle = "#fff"; ctx.font = "bold 20px system-ui";
-  ctx.fillText("P  Pause / resume     ·     C  Start countdown", W / 2, 426);
-  ctx.fillText("R  Restart     ·     T  Return to title while paused", W / 2, 462);
-  ctx.fillText("H  Toggle gameplay hints during play", W / 2, 498);
+  if (page === 1) {
+    ctx.fillStyle = "#fff"; ctx.font = "bold 21px system-ui";
+    const rows = [
+      "P1 movement     ↑  ↓  ←  →",
+      "P2 movement     W  A  S  D",
+      "CHOOSE     ← → or A / D",
+      "CONFIRM     ENTER or SPACE",
+      "POWER     Collect a glowing orb to activate your hero's power",
+    ];
+    rows.forEach((row, i) => ctx.fillText(row, W / 2, 164 + i * 40));
+    ctx.fillStyle = "#ffe08a"; ctx.font = "bold 22px system-ui";
+    ctx.fillText("PAUSE CONTROLS", W / 2, 390);
+    ctx.fillStyle = "#fff"; ctx.font = "bold 20px system-ui";
+    ctx.fillText("P  Pause / resume     ·     C  Start countdown", W / 2, 426);
+    ctx.fillText("R  Restart     ·     T  Return to title while paused", W / 2, 462);
+    ctx.fillText("H  Toggle gameplay hints during play", W / 2, 498);
+  } else {
+    ctx.font = "bold 24px system-ui";
+    ctx.fillText("SOUND", W / 2, 180);
+    ctx.fillStyle = "#fff"; ctx.font = "bold 22px system-ui";
+    ctx.fillText("M  Mute / unmute", W / 2, 224);
+    ctx.fillText("J / K  Lower / raise music by 10%", W / 2, 266);
+    ctx.fillText("U / I  Lower / raise effects by 10%", W / 2, 308);
+    ctx.fillStyle = "#ffe08a"; ctx.font = "bold 24px system-ui";
+    ctx.fillText("DISPLAY", W / 2, 384);
+    ctx.fillStyle = "#fff"; ctx.font = "bold 22px system-ui";
+    ctx.fillText("V  Toggle high contrast", W / 2, 428);
+    ctx.fillText("F  Toggle low flash", W / 2, 470);
+  }
   ctx.fillStyle = "#ffd0e8"; ctx.font = "bold 20px system-ui";
-  ctx.fillText("H or ESC: close guide", W / 2, H - 102);
+  ctx.fillText(`← / →  Page ${page}/2     ·     H or ESC: close guide`, W / 2, H - 102);
 }
 
 function renderCharSelect(): void {

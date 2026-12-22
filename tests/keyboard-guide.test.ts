@@ -9,14 +9,20 @@ describe.each([1, 2] as PlayerCount[])("keyboard guide (%i player)", (n) => {
     for (const k of ["h", "H"]) {
       const r = handleGuideKey(title(n), k, false);
       expect(r.action).toBe("open");
-      expect(r.state).toEqual({ screen: "guide", playerCount: n, highlightedPlayerCount: n });
+      expect(r.state).toEqual({ screen: "guide", page: 1, playerCount: n, highlightedPlayerCount: n });
     }
   });
 
   it("preserves a highlighted count that differs from the confirmed count", () => {
     const other = (n === 1 ? 2 : 1) as PlayerCount;
     const o = handleGuideKey(title(n, other), "h", false).state;
-    const c = handleGuideKey(o, "Escape", false);
+    const next = handleGuideKey(o, "ArrowRight", false);
+    expect(next).toEqual({ action: "page", state: { ...o, page: 2 } });
+    expect(handleGuideKey(next.state, "ArrowRight", false).action).toBe("ignore");
+    expect(handleGuideKey(next.state, "ArrowLeft", true).state).toEqual(next.state);
+    expect(handleGuideKey(o, "ArrowRight", true).state).toEqual(o);
+    expect(handleGuideKey(next.state, "ArrowLeft", false)).toEqual({ action: "page", state: o });
+    const c = handleGuideKey(next.state, "Escape", false);
     expect(c.state).toEqual(title(n, other));
   });
 
@@ -26,7 +32,7 @@ describe.each([1, 2] as PlayerCount[])("keyboard guide (%i player)", (n) => {
     expect(r.state).toEqual(title(n));
   });
 
-  it.each(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d", "1", "2", "Enter", " ", "p", "c", "r", "t"])(
+  it.each(["ArrowUp", "ArrowDown", "ArrowLeft", "w", "a", "s", "d", "1", "2", "Enter", " ", "p", "c", "r", "t"])(
     "%s is ignored while open",
     (k) => {
       const o = open(n);
