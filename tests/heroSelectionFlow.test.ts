@@ -55,6 +55,15 @@ async function boot(storage: StorageMode) {
 
   const ctx = anything({ fillText: (text: string) => { drawn.push(String(text)); } });
   const elements = new Map<string, unknown>();
+  const writes: string[] = [];
+  let announcement = "";
+  elements.set("picker-announcement", {
+    get textContent() { return announcement; },
+    set textContent(value: string) {
+      announcement = value;
+      writes.push(value);
+    },
+  });
   const canvas = element({ width: 960, height: 640, getContext: () => ctx });
   const win: any = {
     addEventListener: (type: string, fn: (event: unknown) => void) => { (listeners[type] ??= []).push(fn); },
@@ -126,6 +135,10 @@ async function boot(storage: StorageMode) {
     return drawn.some((text) => text.startsWith("PLAYER 2")) ? 2 : 1;
   }
   return {
+    tick,
+    texts: () => drawn,
+    announcement: () => announcement,
+    writes,
     press,
     highlighted,
     picking,
@@ -309,4 +322,69 @@ describe("unchanged behavior without usable memory", () => {
     game.press("Enter");
     expect(game.highlighted()).toBe("luna");
   });
+});
+
+it("keeps the picker heading and polite status in sync across selection and play", async () => {
+  const storage = memoryStorage();
+  const game = await boot(storage);
+  const first = "PLAYER 1 to pick · 0 of 2 confirmed";
+  const second = "PLAYER 2 to pick · 1 of 2 confirmed";
+  const solo = "PLAYER 1 to pick · 0 of 1 confirmed";
+  const expectedWrites: string[] = [];
+
+  function check(label: string) {
+    if (label !== (expectedWrites.at(-1) ?? "")) expectedWrites.push(label);
+    expect(game.writes).toEqual(expectedWrites);
+    expect(game.announcement()).toBe(label);
+    expect(game.texts().filter(text => text.startsWith("PLAYER "))).toEqual(label ? [label] : []);
+  }
+  function menu() {
+    check("");
+    expect(game.texts()).toContain("How many players?");
+  }
+  function playing() {
+    check("");
+    expect(game.texts()).toContainEqual(expect.stringMatching(/^Level 1 /));
+  }
+
+  menu();
+  game.open(2);
+  check(first);
+  game.tick();
+  check(first);
+  game.press("ArrowRight");
+  check(first);
+  expect(game.highlighted()).toBe("ginny");
+  game.press("Enter");
+  check(second);
+  expect(storage.data.get(P1_KEY)).toBe("ginny");
+  const beforeRoll = game.highlighted();
+  expect(beforeRoll).not.toBe("ginny");
+  game.press("r");
+  check(second);
+  expect(game.highlighted()).not.toBe("ginny");
+  game.press("Escape");
+  check(second);
+  expect(game.highlighted()).toBe(beforeRoll);
+  game.press("Escape");
+  check(first);
+  expect(game.highlighted()).toBe("ginny");
+  game.press("Escape");
+  menu();
+
+  game.open(2);
+  check(first);
+  game.press("Enter");
+  check(second);
+  const partner = game.highlighted();
+  expect(partner).not.toBe("ginny");
+  game.press(" ");
+  playing();
+  expect(storage.data.get(P2_KEY)).toBe(partner);
+  game.quit();
+  menu();
+  game.open(1);
+  check(solo);
+  game.press("Enter");
+  playing();
 });

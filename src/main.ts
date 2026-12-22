@@ -19,7 +19,9 @@ import { computeLayout } from "./layout";
 import { readHelpPreference, writeHelpPreference, shouldToggleHelp } from "./helpPreference";
 import { countKittens } from "./game/kittenCounts";
 import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } from "./game/lastKittenCue";
+import { readinessLabel } from "./readiness";
 
+const pickerAnnouncement = document.getElementById("picker-announcement")!;
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
 const scoreEl = document.getElementById("score")!;
@@ -1770,8 +1772,11 @@ function render(): void {
   const statusHint = `${volumeFeedback && performance.now() < volumeFeedbackUntil ? volumeFeedback : `Music ${volumeLevels.music}% (J/K) · Effects ${volumeLevels.effects}% (U/I)`} · V contrast ${highContrast.enabled ? "On" : "Off"} · F low flash ${lowFlash.enabled ? "On" : "Off"} · M sound ${muted ? "Off" : "On"}`;
   if (smallTitle && smallTitle.textContent !== titleHint) { smallTitle.textContent = titleHint; updateResponsiveLayout(); }
   if (smallStatus && smallStatus.textContent !== statusHint) { smallStatus.textContent = statusHint; updateResponsiveLayout(); }
+  const pickerLabel = state === "character-select" ? readinessLabel(mode, charSelectingPlayer) : "";
+  if (pickerAnnouncement.textContent !== pickerLabel) pickerAnnouncement.textContent = pickerLabel;
+
   if (state === "mode-select") renderModeSelect();
-  else if (state === "character-select") renderCharSelect();
+  else if (state === "character-select") renderCharSelect(pickerLabel);
   else if (state === "intermission") {
     renderPlaying();
     renderIntermissionOverlay();
@@ -2088,7 +2093,7 @@ function drawKeyboardGuide(): void {
   ctx.fillText("H or ESC: close guide", W / 2, H - 102);
 }
 
-function renderCharSelect(): void {
+function renderCharSelect(pickerLabel: string): void {
   drawTitleBackground();
 
   ctx.textAlign = "center";
@@ -2096,7 +2101,7 @@ function renderCharSelect(): void {
 
   ctx.fillStyle = "#fff";
   ctx.font = "bold 36px system-ui";
-  ctx.fillText(`PLAYER ${charSelectingPlayer + 1} — Choose your hero!`, W / 2, 70);
+  ctx.fillText(pickerLabel, W / 2, 70, W - 48);
 
   const hint = getSelectionMovementHint(mode === 1 ? "solo" : charSelectingPlayer === 0 ? "coop-first" : "coop-second");
   ctx.fillStyle = "#fff";
