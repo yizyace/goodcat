@@ -1,0 +1,46 @@
+#hud {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.clock {
+  display: grid;
+  /* Keep both the readout and a future reset button in the measured HUD. */
+  grid-template-columns: 30px minmax(6ch, auto) 30px;
+  align-items: center;
+  gap: 4px;
+  font: bold 14px monospace;
+  letter-spacing: normal;
+}
+
+.clock button {
+  display: grid;
+  place-items: center;
+  height: 30px;
+  padding: 0;
+  border: 1px solid #ccb6ff;
+  border-radius: 8px;
+  background: #493478;
+  color: white;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.clock button[aria-pressed="true"] {
+  background: #ffd0e8;
+  color: #24143d;
+}
+
+.clock button:focus-visible {
+  outline: 2px solid #ffed75;
+  outline-offset: 2px;
+}
+
+@media (max-width: 900px) {
+  #hud { font-size: 13px; letter-spacing: normal; }
+}
+
+@media (max-width: 700px) {
+  #hud { flex-direction: column; align-items: flex-start; gap: 4px; }
+}

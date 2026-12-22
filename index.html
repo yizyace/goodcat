@@ -114,17 +114,29 @@
         #help { bottom: 12px; }
       }
     </style>
+    <link rel="stylesheet" href="/src/clock.css" />
   </head>
   <body>
     <div id="app">
       <canvas id="game" width="960" height="640"></canvas>
     </div>
-    <div id="hud">🐾 Score: <span id="score">0</span></div>
+    <div id="hud">
+      <span>🐾 Score: <span id="score">0</span></span>
+      <span class="clock">
+        <button type="button" id="clock-toggle" aria-label="Elapsed time" aria-pressed="false" aria-controls="elapsed-time">
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="10" cy="10" r="8"/><path d="M10 5v5l4 2"/>
+          </svg>
+        </button>
+        <span id="elapsed-time" role="timer" hidden></span>
+      </span>
+    </div>
     <div id="kitten-counts" hidden aria-live="polite"></div>
     <div id="title">Super Kitties 🦸‍♀️</div>
     <div id="sound-indicator" aria-live="polite"></div>
     <div id="small-title"></div><div id="small-status"></div>
     <div id="help">P1: Arrows · P2: WASD · Save the kittens together!</div>
+    <script type="module" src="/src/clock.ts"></script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
