@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeLayout, type LayoutInput } from '../src/layout';
+import { computeLayout, needsScoreRow, type LayoutInput } from '../src/layout';
 
 const base: LayoutInput = {
   viewportWidth: 960, viewportHeight: 640, canvasWidth: 960, canvasHeight: 640,
@@ -76,5 +76,36 @@ describe('computeLayout', () => {
   it('preserves canvas aspect ratio', () => {
     const r = L({ viewportWidth: 390, viewportHeight: 844 });
     expect(r.canvasCssWidth / r.canvasCssHeight).toBeCloseTo(1.5, 10);
+  });
+});
+
+describe('score clearance', () => {
+  it('requires four pixels between digits and the next item', () => {
+    expect(needsScoreRow(212, 214)).toBe(true);
+    expect(needsScoreRow(210, 214)).toBe(false);
+  });
+
+  // CSS pixel fixtures: right edges for normal zero, large zero, normal
+  // 315,000 and large 315,000, including overflow beyond the HUD box.
+  it.each([
+    { width: 1280, height: 800, left: 550, edges: [130, 136, 206, 238] },
+    { width: 320, height: 568, left: 204, edges: [86, 90, 140, 164] },
+    { width: 568, height: 320, left: 452, edges: [86, 90, 140, 164] },
+    { width: 260, height: 568, left: 144, edges: [86, 90, 140, 164] },
+  ])('fits counts, header and wrapped help at $width x $height', ({width, height, left, edges}) => {
+    edges.forEach((right, index) => {
+      const separate = needsScoreRow(right, left);
+      expect(separate).toBe(width === 260 && index === 3);
+      const phone = width <= 700;
+      const scoreBottom = (phone ? 21 : 34) + (index % 2 ? 10 : 0);
+      const soundBottom = (separate ? scoreBottom + 4 : 4) + 30;
+      const countsTop = Math.max(scoreBottom, soundBottom) + 4;
+      const spaceAbove = countsTop + 27 + (phone ? 76 : 8);
+      const spaceBelow = phone ? 82 : 56;
+      const result = L({viewportWidth: width, viewportHeight: height, spaceAbove, spaceBelow});
+      expect(result.canvasCssWidth).toBeLessThanOrEqual(width);
+      expect(result.canvasCssHeight).toBeGreaterThan(0);
+      expect(spaceAbove + result.canvasCssHeight).toBeLessThanOrEqual(height - spaceBelow);
+    });
   });
 });

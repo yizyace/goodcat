@@ -15,7 +15,8 @@ import { subscribeToMotionPreference, type MotionPreference } from "./reducedMot
 import { createLowFlashPreference } from "./lowFlash";
 import { createHighContrastPreference } from "./highContrast";
 import { PLAYER_MARKERS, placePlayerMarker } from "./playerMarker";
-import { computeLayout } from "./layout";
+import { initialScoreSize, nextScoreSize, scoreView, type ScoreSize } from "./scoreSize";
+import { computeLayout, needsScoreRow } from "./layout";
 import { readHelpPreference, writeHelpPreference, shouldToggleHelp } from "./helpPreference";
 import { countKittens } from "./game/kittenCounts";
 import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } from "./game/lastKittenCue";
@@ -33,14 +34,24 @@ function updateResponsiveLayout(): void {
   const titleBand = document.getElementById("small-title")!;
   const statusBand = document.getElementById("small-status")!;
   const countsBand = kittenCountsEl;
-  const firstRowBottom = Math.ceil(Math.max(document.getElementById("hud")!.getBoundingClientRect().bottom, document.getElementById("sound-indicator")!.getBoundingClientRect().bottom));
+  const hud = document.getElementById("hud")!.getBoundingClientRect();
+  const title = document.getElementById("title")!;
+  const soundLeft = soundIndicator.getBoundingClientRect().left;
+  const nextLeft = narrow ? soundLeft : Math.min(soundLeft, title.getBoundingClientRect().left);
+  // The digits can extend past the phone HUD's max-width.
+  const separate = needsScoreRow(scoreEl.getBoundingClientRect().right, nextLeft);
+  const rowTop = separate ? `${Math.ceil(hud.bottom) + 4}px` : "";
+  soundIndicator.style.top = rowTop;
+  title.style.top = rowTop;
+  const firstRowBottom = Math.ceil(Math.max(hud.bottom, title.getBoundingClientRect().bottom,
+    soundIndicator.getBoundingClientRect().bottom));
   const countsTop = firstRowBottom + 4;
   countsBand.style.top = `${countsTop}px`;
   const countsBottom = countsTop + (countsBand.hidden ? 0 : (countsBand.getBoundingClientRect().height || 25));
   const titleTop = Math.max(firstRowBottom + 4, countsBottom + 4);
   const titleHeight = titleBand.getBoundingClientRect().height || 16;
   const statusTop = titleTop + titleHeight + 2;
-  const above = narrow ? statusTop + (statusBand.getBoundingClientRect().height || 16) + 8 : countsBand.hidden ? 44 : countsBottom + 8;
+  const above = narrow ? statusTop + (statusBand.getBoundingClientRect().height || 16) + 8 : countsBand.hidden ? Math.max(44, firstRowBottom + 4) : countsBottom + 8;
   const helpTop = help.hidden ? innerHeight - 34 : help.getBoundingClientRect().top;
   const below = Math.ceil(innerHeight - helpTop + 8);
   const r = computeLayout({ viewportWidth: innerWidth, viewportHeight: innerHeight, canvasWidth: canvas.width, canvasHeight: canvas.height, spaceAbove: above, spaceBelow: below, desktopThreshold: 700 });
@@ -77,7 +88,7 @@ const pauseController = createPauseController({
     justPressed.clear();
     scoreEntry = null;
     score = 0;
-    scoreEl.textContent = "0";
+    renderScore();
     resumeThemeMusic();
     state = "mode-select";
     syncGameplayHelpVisibility();
@@ -233,6 +244,7 @@ const soundController: SoundController = {
     muted = value;
     writeSoundMutedPreference(value);
     soundIndicator.textContent = value ? "Sound Off · M" : "Sound On · M";
+    updateResponsiveLayout();
     for (const media of activeMedia) media.muted = value;
     if (audioCtx && effectsGain) {
       effectsGain.gain.setTargetAtTime(value ? 0 : volumeLevels.effects / 100, audioCtx.currentTime, 0.02);
@@ -341,6 +353,14 @@ const KITTEN_COLORS = ["#fff4d6", "#cdb6ff", "#b6f0ff", "#ffd6e8", "#d6ffc7", "#
 const PARTICLE_COLORS = ["#ff7ab8", "#ffb3d9", "#ffd166", "#fff3a3", "#b39dff", "#a8e6ff"];
 
 let score = 0;
+let scoreSize: ScoreSize = initialScoreSize;
+function renderScore(): void {
+  const view = scoreView(score, scoreSize);
+  scoreEl.textContent = view.text;
+  scoreEl.classList.toggle("large", view.large);
+  updateResponsiveLayout();
+}
+renderScore();
 
 // --- City map ------------------------------------------------------------
 
@@ -432,6 +452,19 @@ const volumeKeys = new Set(["j", "k", "u", "i"]);
 window.addEventListener("keydown", (e) => {
   const target = e.target;
   const editing = state === "score-entry" || (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
+  const nextSize = nextScoreSize(scoreSize, {
+    key: e.key, repeat: e.repeat, editing,
+    ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, shiftKey: e.shiftKey,
+    activePlay: state === "playing" && !pauseController.paused && pauseController.countdown === null,
+  });
+  if (nextSize !== scoreSize) {
+    scoreSize = nextSize;
+    headerFeedback = `Score ${scoreSize}`;
+    headerFeedbackUntil = performance.now() + 1800;
+    renderScore();
+    e.preventDefault();
+    return;
+  }
   const preferenceScreen = state === "mode-select" ? "title" : state === "character-select" ? "picker" : pauseController.paused ? "paused" : state === "playing" ? "playing" : "other";
   if (highContrast.toggle(preferenceScreen, e)) {
     headerFeedback = `High Contrast ${highContrast.enabled ? "On" : "Off"}`;
@@ -793,7 +826,7 @@ function startGame(restartPaused = false): void {
     });
   }
   score = 0;
-  scoreEl.textContent = "0";
+  renderScore();
   particles.length = 0;
   powerUps.length = 0;
   floatingScores.length = 0;
@@ -852,7 +885,7 @@ function pointsForBoss(b: Boss, now: number): number {
 
 function awardPoints(amount: number, atX: number, atY: number): void {
   score += amount;
-  scoreEl.textContent = score.toLocaleString();
+  renderScore();
   floatingScores.push({
     x: atX,
     y: atY,
@@ -2083,7 +2116,7 @@ function drawKeyboardGuide(): void {
   ctx.fillStyle = "#fff"; ctx.font = "bold 20px system-ui";
   ctx.fillText("P  Pause / resume     ·     C  Start countdown", W / 2, 426);
   ctx.fillText("R  Restart     ·     T  Return to title while paused", W / 2, 462);
-  ctx.fillText("H  Toggle gameplay hints during play", W / 2, 498);
+  ctx.fillText("During play: H  Toggle hints     ·     G  Toggle score size", W / 2, 498);
   ctx.fillStyle = "#ffd0e8"; ctx.font = "bold 20px system-ui";
   ctx.fillText("H or ESC: close guide", W / 2, H - 102);
 }
