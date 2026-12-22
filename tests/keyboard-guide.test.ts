@@ -9,7 +9,7 @@ describe.each([1, 2] as PlayerCount[])("keyboard guide (%i player)", (n) => {
     for (const k of ["h", "H"]) {
       const r = handleGuideKey(title(n), k, false);
       expect(r.action).toBe("open");
-      expect(r.state).toEqual({ screen: "guide", playerCount: n, highlightedPlayerCount: n });
+      expect(r.state).toEqual({ screen: "guide", page: 1, playerCount: n, highlightedPlayerCount: n });
     }
   });
 
@@ -20,13 +20,29 @@ describe.each([1, 2] as PlayerCount[])("keyboard guide (%i player)", (n) => {
     expect(c.state).toEqual(title(n, other));
   });
 
-  it.each(["h", "H", "Escape"])("%s closes the guide and restores the same count", (k) => {
-    const r = handleGuideKey(open(n), k, false);
-    expect(r.action).toBe("close");
-    expect(r.state).toEqual(title(n));
+  it.each(["Arrow", ""])("pages with %s direction keys, respecting boundaries and repeats", prefix => {
+    const first: GuideState = { ...title(n, n === 1 ? 2 : 1), screen: "guide" };
+    const second: GuideState = { ...first, page: 2 };
+    const right = prefix + "Right";
+    const left = prefix + "Left";
+    expect(handleGuideKey(Object.freeze(first), right, false)).toEqual({ action: "page", state: second });
+    expect(handleGuideKey(Object.freeze(second), left, false)).toEqual({ action: "page", state: { ...first, page: 1 } });
+    for (const [state, key, repeat] of [[first, left, false], [second, right, false], [first, right, true], [second, left, true]] as const) {
+      expect(handleGuideKey(state, key, repeat)).toEqual({ action: "ignore", state });
+    }
   });
 
-  it.each(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d", "1", "2", "Enter", " ", "p", "c", "r", "t"])(
+  it.each(["h", "H", "Escape"])("%s closes either page and resets on reopening", k => {
+    for (const page of [1, 2] as const) {
+      const state = { ...open(n), page };
+      expect(handleGuideKey(state, k, true)).toEqual({ action: "ignore", state });
+      const result = handleGuideKey(state, k, false);
+      expect(result).toEqual({ action: "close", state: title(n) });
+      expect(handleGuideKey(result.state, "H", false).state.page).toBe(1);
+    }
+  });
+
+  it.each(["ArrowUp", "ArrowDown", "ArrowLeft", "w", "a", "s", "d", "1", "2", "Enter", " ", "p", "c", "r", "t"])(
     "%s is ignored while open",
     (k) => {
       const o = open(n);
