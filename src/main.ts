@@ -19,6 +19,7 @@ import { computeLayout } from "./layout";
 import { readHelpPreference, writeHelpPreference, shouldToggleHelp } from "./helpPreference";
 import { countKittens } from "./game/kittenCounts";
 import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } from "./game/lastKittenCue";
+import { readTitleBestScores } from "./titleBestScores";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -1753,6 +1754,7 @@ function emitBossCaughtBurst(x: number, y: number): void {
 // --- Render --------------------------------------------------------------
 
 function render(): void {
+  if (state !== "mode-select" || guideOpen) titleBestScores = null;
   const showCounts = state === "playing" || state === "intermission";
   if (kittenCountsEl.hidden === showCounts) { kittenCountsEl.hidden = !showCounts; updateResponsiveLayout(); }
   if (showCounts) {
@@ -2006,9 +2008,12 @@ function roundRect(x: number, y: number, w: number, h: number, r: number): void 
   ctx.closePath();
 }
 
+let titleBestScores: { p1: number | null; p2: number | null } | null = null;
+
 function renderModeSelect(): void {
   drawTitleBackground();
   if (guideOpen) { drawKeyboardGuide(); return; }
+  if (titleBestScores === null) titleBestScores = readTitleBestScores();
 
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -2043,6 +2048,10 @@ function renderModeSelect(): void {
       roundRect(cx - 130, cy - 50, 260, 100, 16);
       ctx.stroke();
     }
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 36px system-ui";
+    const best = titleBestScores[i === 0 ? "p1" : "p2"];
+    ctx.fillText(best === null ? "No score yet" : `Best: ${best.toLocaleString()}`, cx, optionsY + 90, 344);
   }
 
   ctx.fillStyle = "#fff";
