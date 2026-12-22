@@ -2065,7 +2065,7 @@ function renderModeSelect(): void {
 
   ctx.fillStyle = "#fff";
   ctx.font = "bold 26px system-ui";
-  ctx.fillText(`Best score: ${selectedBestScore() ?? "No scores yet"}`, W / 2, optionsY + 96);
+  ctx.fillText(`Best score (${labels[modeSelectIdx]}): ${selectedBestScore() ?? "No scores yet"}`, W / 2, optionsY + 96);
 
   ctx.font = "20px system-ui";
   // Keep both canvas prompts above the fixed DOM footer, including when #help wraps.

@@ -336,15 +336,15 @@ describe("mode selection best score", () => {
       expect(remove).not.toHaveBeenCalledWith(key);
       expect(clear).not.toHaveBeenCalled();
     }
-    function check(value: string) {
-      expect(game.bestLines()).toEqual(["Best score: " + value]);
+    function check(players: string, value: string) {
+      expect(game.bestLines()).toEqual([`Best score (${players}): ${value}`]);
       unchanged();
     }
-    check(first);
+    check(savedTwo ? "2 PLAYERS" : "1 PLAYER", first);
     game.press(savedTwo ? "ArrowLeft" : "ArrowRight");
-    check(second);
+    check(savedTwo ? "1 PLAYER" : "2 PLAYERS", second);
     game.press(savedTwo ? "ArrowRight" : "ArrowLeft");
-    check(first);
+    check(savedTwo ? "2 PLAYERS" : "1 PLAYER", first);
     game.press(savedTwo ? " " : "Enter");
     expect(game.picking()).toBe(1);
     unchanged();
@@ -370,9 +370,9 @@ describe("mode selection best score", () => {
 
   it.each(["throwing-property", "throwing-methods"] as const)("keeps selection usable with %s", async mode => {
     const game = await boot(mode);
-    expect(game.bestLines()).toEqual(["Best score: No scores yet"]);
+    expect(game.bestLines()).toEqual(["Best score (1 PLAYER): No scores yet"]);
     game.press("ArrowRight");
-    expect(game.bestLines()).toEqual(["Best score: No scores yet"]);
+    expect(game.bestLines()).toEqual(["Best score (2 PLAYERS): No scores yet"]);
     game.press("Enter");
     expect(game.picking()).toBe(1);
   });
