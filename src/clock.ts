@@ -14,6 +14,10 @@ function render(): void {
 
 // Keep native button activation while bypassing the game's window shortcuts.
 for (const button of [toggle, reset]) {
+  button.addEventListener("click", (event) => {
+    // Return shortcuts to the game after pointer use, retaining keyboard focus.
+    if (event.detail > 0) button.blur();
+  });
   button.addEventListener("keydown", (event) => {
     if (event.key === " " || event.key === "Enter") event.stopPropagation();
   });

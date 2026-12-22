@@ -11,8 +11,8 @@ afterEach(() => {
 
 async function bootClock() {
   vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
-  const button = Object.assign(new EventTarget(), { setAttribute: vi.fn() });
-  const reset = Object.assign(new EventTarget(), { hidden: true });
+  const button = Object.assign(new EventTarget(), { setAttribute: vi.fn(), blur: vi.fn() });
+  const reset = Object.assign(new EventTarget(), { hidden: true, blur: vi.fn() });
   const display = { hidden: true, textContent: "" };
   const score = { textContent: "123" };
   const elements = new Map<string, unknown>([
@@ -86,6 +86,16 @@ it("counts hidden seconds across repeated resets and ticks from each new start",
   vi.advanceTimersByTime(250);
   resetAndCheckTick();
   click();
+});
+
+it.each(["button", "reset"] as const)("releases %s focus only after pointer clicks", async (control) => {
+  const clock = await bootClock();
+  if (control === "reset") clock.click();
+  const button = clock[control];
+  button.dispatchEvent(Object.assign(new Event("click"), { detail: 0 }));
+  expect(button.blur).not.toHaveBeenCalled();
+  button.dispatchEvent(Object.assign(new Event("click"), { detail: 1 }));
+  expect(button.blur).toHaveBeenCalledTimes(1);
 });
 
 it.each(["button", "reset"] as const)("keeps %s activation keys out of menus without canceling native clicks", async (control) => {
