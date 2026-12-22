@@ -27,9 +27,10 @@ const kittenCountsEl = document.getElementById("kitten-counts")!;
 const soundIndicator = document.getElementById("sound-indicator")!;
 let gameplayHelpVisible = readHelpPreference().visible;
 const gameplayHelp = document.getElementById("help")!;
+const hintToggle = document.getElementById("hint-toggle") as HTMLButtonElement;
+const gameFooter = document.getElementById("game-footer")!;
 function updateResponsiveLayout(): void {
   const narrow = innerWidth < 701;
-  const help = gameplayHelp;
   const titleBand = document.getElementById("small-title")!;
   const statusBand = document.getElementById("small-status")!;
   const countsBand = kittenCountsEl;
@@ -41,8 +42,7 @@ function updateResponsiveLayout(): void {
   const titleHeight = titleBand.getBoundingClientRect().height || 16;
   const statusTop = titleTop + titleHeight + 2;
   const above = narrow ? statusTop + (statusBand.getBoundingClientRect().height || 16) + 8 : countsBand.hidden ? 44 : countsBottom + 8;
-  const helpTop = help.hidden ? innerHeight - 34 : help.getBoundingClientRect().top;
-  const below = Math.ceil(innerHeight - helpTop + 8);
+  const below = Math.ceil(innerHeight - gameFooter.getBoundingClientRect().top + 8);
   const r = computeLayout({ viewportWidth: innerWidth, viewportHeight: innerHeight, canvasWidth: canvas.width, canvasHeight: canvas.height, spaceAbove: above, spaceBelow: below, desktopThreshold: 700 });
   app.style.inset = `${above}px 0 ${below}px`;
   if (narrow) { document.documentElement.style.setProperty("--header-top", `${titleTop}px`); document.documentElement.style.setProperty("--status-top", `${statusTop}px`); }
@@ -50,13 +50,26 @@ function updateResponsiveLayout(): void {
   canvas.style.height = `${r.canvasCssHeight}px`;
 }
 gameplayHelp.hidden = false;
-function syncGameplayHelpVisibility(): void {
-  const nextHidden = state === "playing" && !pauseController.paused && !gameplayHelpVisible;
-  if (gameplayHelp.hidden !== nextHidden) {
-    gameplayHelp.hidden = nextHidden;
-    updateResponsiveLayout();
-  }
+function isActivePlay(): boolean {
+  return state === "playing" && !pauseController.paused && pauseController.countdown === null;
 }
+
+function syncGameplayHelpVisibility(): void {
+  const active = isActivePlay();
+  gameplayHelp.hidden = active && !gameplayHelpVisible;
+  hintToggle.hidden = hintToggle.disabled = !active;
+  hintToggle.setAttribute("aria-pressed", String(gameplayHelpVisible));
+  hintToggle.textContent = gameplayHelpVisible ? "Hints On" : "Hints Off";
+  updateResponsiveLayout();
+}
+
+function toggleGameplayHelp(): void {
+  if (!isActivePlay()) return;
+  gameplayHelpVisible = !gameplayHelpVisible;
+  syncGameplayHelpVisibility();
+  writeHelpPreference({ visible: gameplayHelpVisible });
+}
+hintToggle.addEventListener("click", toggleGameplayHelp);
 window.addEventListener("resize", updateResponsiveLayout);
 window.addEventListener("orientationchange", updateResponsiveLayout);
 window.addEventListener("resize", () => requestAnimationFrame(updateResponsiveLayout));
@@ -431,6 +444,7 @@ const GAME_KEYS = new Set([
 const volumeKeys = new Set(["j", "k", "u", "i"]);
 window.addEventListener("keydown", (e) => {
   const target = e.target;
+  if (target === hintToggle && (e.key === "Enter" || e.key === " ")) return;
   const editing = state === "score-entry" || (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
   const preferenceScreen = state === "mode-select" ? "title" : state === "character-select" ? "picker" : pauseController.paused ? "paused" : state === "playing" ? "playing" : "other";
   if (highContrast.toggle(preferenceScreen, e)) {
@@ -453,10 +467,8 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   const k = e.key.toLowerCase();
-  if (shouldToggleHelp({ key: e.key, repeat: e.repeat, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, shiftKey: e.shiftKey, activePlay: state === "playing" && !pauseController.paused && pauseController.countdown === null })) {
-    gameplayHelpVisible = !gameplayHelpVisible;
-    syncGameplayHelpVisibility();
-    writeHelpPreference({ visible: gameplayHelpVisible });
+  if (shouldToggleHelp({ key: e.key, repeat: e.repeat, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, shiftKey: e.shiftKey, activePlay: isActivePlay() })) {
+    toggleGameplayHelp();
     e.preventDefault(); return;
   }
   if (volumeKeys.has(k)) {
@@ -1132,6 +1144,7 @@ function updatePlaying(): void {
     for (const p of players) endPower(p);
     resumeThemeMusic();
     state = "mode-select";
+    syncGameplayHelpVisibility();
     return;
   }
 
