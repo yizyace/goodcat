@@ -9,7 +9,7 @@ describe.each([1, 2] as PlayerCount[])("keyboard guide (%i player)", (n) => {
     for (const k of ["h", "H"]) {
       const r = handleGuideKey(title(n), k, false);
       expect(r.action).toBe("open");
-      expect(r.state).toEqual({ screen: "guide", playerCount: n, highlightedPlayerCount: n });
+      expect(r.state).toEqual({ screen: "guide", page: 1, playerCount: n, highlightedPlayerCount: n });
     }
   });
 
@@ -26,7 +26,7 @@ describe.each([1, 2] as PlayerCount[])("keyboard guide (%i player)", (n) => {
     expect(r.state).toEqual(title(n));
   });
 
-  it.each(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d", "1", "2", "Enter", " ", "p", "c", "r", "t"])(
+  it.each(["ArrowUp", "ArrowDown", "ArrowLeft", "w", "a", "s", "d", "1", "2", "Enter", " ", "p", "c", "r", "t"])(
     "%s is ignored while open",
     (k) => {
       const o = open(n);
@@ -35,6 +35,21 @@ describe.each([1, 2] as PlayerCount[])("keyboard guide (%i player)", (n) => {
       expect(r.state).toEqual(o);
     },
   );
+
+  it("pages without wrapping or changing either count", () => {
+    const first: GuideState = { ...title(n, n === 1 ? 2 : 1), screen: "guide" };
+    const second = { ...first, page: 2 as const };
+    expect(handleGuideKey(first, "ArrowRight", false)).toEqual({ action: "page", state: second });
+    expect(handleGuideKey(second, "ARROWLEFT", false)).toEqual({ action: "page", state: { ...first, page: 1 } });
+    expect(handleGuideKey(second, "ArrowRight", false)).toEqual({ action: "ignore", state: second });
+    expect(handleGuideKey(first, "ArrowRight", true).state).toEqual(first);
+    expect(handleGuideKey(second, "ArrowLeft", true).state).toEqual(second);
+    for (const key of ["h", "H", "Escape"]) {
+      const closed = handleGuideKey(second, key, false);
+      expect(closed).toEqual({ action: "close", state: title(n, first.highlightedPlayerCount) });
+      expect(handleGuideKey(closed.state, "H", false).state.page).toBe(1);
+    }
+  });
 
   it("repeat events cannot close, open, or change selection", () => {
     const o = open(n);
