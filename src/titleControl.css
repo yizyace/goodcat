@@ -1,0 +1,25 @@
+.title-controls {
+  position: fixed;
+  top: 8px;
+  right: 12px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.title-controls #sound-indicator { position: static; }
+.title-controls button {
+  width: 84px;
+  min-height: 30px;
+  border: 1px solid #ffd0e8;
+  border-radius: 10px;
+  background: #432963;
+  color: #fff;
+  font: 700 13px system-ui, sans-serif;
+  cursor: pointer;
+}
+.title-controls button:hover { background: #673b86; }
+.title-controls button:focus-visible { outline: 3px solid #ffed82; outline-offset: 2px; }
+@media (max-width: 700px) {
+  .title-controls { top: 6px; right: 8px; flex-direction: column; gap: 2px; }
+}

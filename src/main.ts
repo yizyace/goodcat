@@ -20,11 +20,15 @@ import { readHelpPreference, writeHelpPreference, shouldToggleHelp } from "./hel
 import { countKittens } from "./game/kittenCounts";
 import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } from "./game/lastKittenCue";
 
+import { installTitleControl } from "./titleControl";
+import "./titleControl.css";
+
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
 const scoreEl = document.getElementById("score")!;
 const kittenCountsEl = document.getElementById("kitten-counts")!;
 const soundIndicator = document.getElementById("sound-indicator")!;
+const getTitleText = installTitleControl(app, soundIndicator);
 let gameplayHelpVisible = readHelpPreference().visible;
 const gameplayHelp = document.getElementById("help")!;
 function updateResponsiveLayout(): void {
@@ -1761,12 +1765,12 @@ function render(): void {
     if (kittenCountsEl.textContent !== label) { kittenCountsEl.textContent = label; updateResponsiveLayout(); }
   }
   const titleEl = document.getElementById("title");
-  const titleText = performance.now() < headerFeedbackUntil ? headerFeedback : "Super Kitties 🦸‍♀️";
+  const titleText = getTitleText(performance.now() < headerFeedbackUntil ? headerFeedback : "");
   if (titleEl && titleEl.textContent !== titleText) titleEl.textContent = titleText;
   const smallTitle = document.getElementById("small-title");
   const smallStatus = document.getElementById("small-status");
   const pauseConfirmationHint = pauseController.confirmingRestart || pauseController.confirmingReturnToTitle ? "Enter confirm · Escape cancel" : "P resume · C countdown · R restart · T title";
-  const titleHint = `${titleText} · ${guideOpen ? "H/Escape close guide" : state === "mode-select" ? "←/→ players · Enter play · H guide" : state === "character-select" ? "←/→ choose · Enter confirm" : pauseOverlay ? pauseConfirmationHint : "P pause"}`;
+  const titleHint = `${titleText ? titleText + " · " : ""}${guideOpen ? "H/Escape close guide" : state === "mode-select" ? "←/→ players · Enter play · H guide" : state === "character-select" ? "←/→ choose · Enter confirm" : pauseOverlay ? pauseConfirmationHint : "P pause"}`;
   const statusHint = `${volumeFeedback && performance.now() < volumeFeedbackUntil ? volumeFeedback : `Music ${volumeLevels.music}% (J/K) · Effects ${volumeLevels.effects}% (U/I)`} · V contrast ${highContrast.enabled ? "On" : "Off"} · F low flash ${lowFlash.enabled ? "On" : "Off"} · M sound ${muted ? "Off" : "On"}`;
   if (smallTitle && smallTitle.textContent !== titleHint) { smallTitle.textContent = titleHint; updateResponsiveLayout(); }
   if (smallStatus && smallStatus.textContent !== statusHint) { smallStatus.textContent = statusHint; updateResponsiveLayout(); }
