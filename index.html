@@ -92,6 +92,21 @@
         text-shadow: 1px 1px #000;
         pointer-events: none;
       }
+      #fullscreen-toggle[hidden] { display: none; }
+      #fullscreen-toggle:not([hidden]) {
+        position: fixed; top: 0; right: 12px; z-index: 5; display: inline-flex;
+        align-items: center; justify-content: center; box-sizing: border-box;
+        min-width: 44px; height: 44px; padding: 0 10px; border: 0; border-radius: 8px;
+        background: #24143d; color: #fff; font: 700 13px system-ui, sans-serif;
+        cursor: pointer; pointer-events: auto;
+      }
+      #fullscreen-toggle:focus-visible { outline: 3px solid #ffd166; outline-offset: -3px; }
+      #fullscreen-toggle:not([hidden]) ~ #sound-indicator { right: 152px; top: 0; min-height: 44px; box-sizing: border-box; display: flex; align-items: center; }
+      @media (max-width: 700px) {
+        #fullscreen-toggle:not([hidden]) { right: 8px; width: 44px; padding: 0; font-size: 0; }
+        #fullscreen-toggle:not([hidden])::after { content: "⛶"; font-size: 26px; }
+        #fullscreen-toggle:not([hidden]) ~ #sound-indicator { right: 60px; top: 0; }
+      }
       @media (max-width: 700px) {
         #title { display: none; }
         #hud { font-size: 13px; left: 8px; }
@@ -122,9 +137,11 @@
     <div id="hud">🐾 Score: <span id="score">0</span></div>
     <div id="kitten-counts" hidden aria-live="polite"></div>
     <div id="title">Super Kitties 🦸‍♀️</div>
+    <button id="fullscreen-toggle" type="button" hidden aria-label="Full screen" title="Full screen">Full screen</button>
     <div id="sound-indicator" aria-live="polite"></div>
     <div id="small-title"></div><div id="small-status"></div>
     <div id="help">P1: Arrows · P2: WASD · Save the kittens together!</div>
     <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/fullscreen.ts"></script>
   </body>
 </html>
