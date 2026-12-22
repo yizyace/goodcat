@@ -1,0 +1,23 @@
+#title-toggle {
+  position: fixed;
+  right: 12px;
+  z-index: 5;
+  width: 84px;
+  min-height: 36px;
+  border: 1px solid #ffd0e8;
+  border-radius: 10px;
+  background: #24143d;
+  color: white;
+  font: bold 13px system-ui;
+  cursor: pointer;
+}
+
+#title-toggle:focus-visible {
+  outline: 2px solid #ffea80;
+  outline-offset: 1px;
+}
+
+@media (max-width: 700px) {
+  #title-toggle { right: 8px; }
+  body #small-title { right: 100px; }
+}

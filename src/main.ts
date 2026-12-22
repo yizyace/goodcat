@@ -1,3 +1,4 @@
+import "./titleVisibility.css";
 // Super Kitties — Kitty Rescue
 // 1- or 2-player canvas game. Pick a hero, chase the wandering kittens, save them all.
 import { ARROW_CONTROLS, CHARACTERS, createGameplayClock, expireMoonlightPower, GAMEPLAY_TIMING, rescueKittensInRadius, selectCharacter, WASD_CONTROLS, type Character, type Controls } from "./gameplay";
@@ -27,6 +28,26 @@ const kittenCountsEl = document.getElementById("kitten-counts")!;
 const soundIndicator = document.getElementById("sound-indicator")!;
 let gameplayHelpVisible = readHelpPreference().visible;
 const gameplayHelp = document.getElementById("help")!;
+app.setAttribute("role", "main");
+app.setAttribute("aria-label", "Super Kitties — Kitty Rescue!");
+canvas.tabIndex = 0;
+let titleVisible = true;
+const titleToggle = document.createElement("button");
+titleToggle.id = "title-toggle";
+titleToggle.type = "button";
+titleToggle.textContent = "Hide title";
+app.before(titleToggle);
+for (const type of ["keydown", "keyup"] as const) {
+  titleToggle.addEventListener(type, (event) => {
+    if (event.key === "Enter" || event.key === " ") event.stopPropagation();
+  });
+}
+titleToggle.addEventListener("click", () => {
+  titleVisible = !titleVisible;
+  titleToggle.textContent = titleVisible ? "Hide title" : "Show title";
+  renderHeader();
+});
+
 function updateResponsiveLayout(): void {
   const narrow = innerWidth < 701;
   const help = gameplayHelp;
@@ -38,9 +59,11 @@ function updateResponsiveLayout(): void {
   countsBand.style.top = `${countsTop}px`;
   const countsBottom = countsTop + (countsBand.hidden ? 0 : (countsBand.getBoundingClientRect().height || 25));
   const titleTop = Math.max(firstRowBottom + 4, countsBottom + 4);
-  const titleHeight = titleBand.getBoundingClientRect().height || 16;
+  titleToggle.style.top = `${narrow ? titleTop : firstRowBottom + 4}px`;
+  const buttonHeight = titleToggle.getBoundingClientRect().height;
+  const titleHeight = Math.max(titleBand.getBoundingClientRect().height || 16, buttonHeight);
   const statusTop = titleTop + titleHeight + 2;
-  const above = narrow ? statusTop + (statusBand.getBoundingClientRect().height || 16) + 8 : countsBand.hidden ? 44 : countsBottom + 8;
+  const above = narrow ? statusTop + (statusBand.getBoundingClientRect().height || 16) + 8 : Math.max(countsBottom, firstRowBottom + 4 + buttonHeight) + 8;
   const helpTop = help.hidden ? innerHeight - 34 : help.getBoundingClientRect().top;
   const below = Math.ceil(innerHeight - helpTop + 8);
   const r = computeLayout({ viewportWidth: innerWidth, viewportHeight: innerHeight, canvasWidth: canvas.width, canvasHeight: canvas.height, spaceAbove: above, spaceBelow: below, desktopThreshold: 700 });
@@ -1752,6 +1775,19 @@ function emitBossCaughtBurst(x: number, y: number): void {
 
 // --- Render --------------------------------------------------------------
 
+function renderHeader(): void {
+  const titleEl = document.getElementById("title");
+  const titleText = performance.now() < headerFeedbackUntil ? headerFeedback : titleVisible ? "Super Kitties 🦸‍♀️" : "";
+  if (titleEl && titleEl.textContent !== titleText) titleEl.textContent = titleText;
+  const smallTitle = document.getElementById("small-title");
+  const smallStatus = document.getElementById("small-status");
+  const pauseConfirmationHint = pauseController.confirmingRestart || pauseController.confirmingReturnToTitle ? "Enter confirm · Escape cancel" : "P resume · C countdown · R restart · T title";
+  const titleHint = `${titleText ? titleText + " · " : ""}${guideOpen ? "H/Escape close guide" : state === "mode-select" ? "←/→ players · Enter play · H guide" : state === "character-select" ? "←/→ choose · Enter confirm" : pauseOverlay ? pauseConfirmationHint : "P pause"}`;
+  const statusHint = `${volumeFeedback && performance.now() < volumeFeedbackUntil ? volumeFeedback : `Music ${volumeLevels.music}% (J/K) · Effects ${volumeLevels.effects}% (U/I)`} · V contrast ${highContrast.enabled ? "On" : "Off"} · F low flash ${lowFlash.enabled ? "On" : "Off"} · M sound ${muted ? "Off" : "On"}`;
+  if (smallTitle && smallTitle.textContent !== titleHint) { smallTitle.textContent = titleHint; updateResponsiveLayout(); }
+  if (smallStatus && smallStatus.textContent !== statusHint) { smallStatus.textContent = statusHint; updateResponsiveLayout(); }
+}
+
 function render(): void {
   const showCounts = state === "playing" || state === "intermission";
   if (kittenCountsEl.hidden === showCounts) { kittenCountsEl.hidden = !showCounts; updateResponsiveLayout(); }
@@ -1760,16 +1796,7 @@ function render(): void {
     const label = `Rescued: ${counts.rescued} · Remaining: ${counts.remaining}`;
     if (kittenCountsEl.textContent !== label) { kittenCountsEl.textContent = label; updateResponsiveLayout(); }
   }
-  const titleEl = document.getElementById("title");
-  const titleText = performance.now() < headerFeedbackUntil ? headerFeedback : "Super Kitties 🦸‍♀️";
-  if (titleEl && titleEl.textContent !== titleText) titleEl.textContent = titleText;
-  const smallTitle = document.getElementById("small-title");
-  const smallStatus = document.getElementById("small-status");
-  const pauseConfirmationHint = pauseController.confirmingRestart || pauseController.confirmingReturnToTitle ? "Enter confirm · Escape cancel" : "P resume · C countdown · R restart · T title";
-  const titleHint = `${titleText} · ${guideOpen ? "H/Escape close guide" : state === "mode-select" ? "←/→ players · Enter play · H guide" : state === "character-select" ? "←/→ choose · Enter confirm" : pauseOverlay ? pauseConfirmationHint : "P pause"}`;
-  const statusHint = `${volumeFeedback && performance.now() < volumeFeedbackUntil ? volumeFeedback : `Music ${volumeLevels.music}% (J/K) · Effects ${volumeLevels.effects}% (U/I)`} · V contrast ${highContrast.enabled ? "On" : "Off"} · F low flash ${lowFlash.enabled ? "On" : "Off"} · M sound ${muted ? "Off" : "On"}`;
-  if (smallTitle && smallTitle.textContent !== titleHint) { smallTitle.textContent = titleHint; updateResponsiveLayout(); }
-  if (smallStatus && smallStatus.textContent !== statusHint) { smallStatus.textContent = statusHint; updateResponsiveLayout(); }
+  renderHeader();
   if (state === "mode-select") renderModeSelect();
   else if (state === "character-select") renderCharSelect();
   else if (state === "intermission") {
