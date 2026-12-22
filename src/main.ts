@@ -17,12 +17,17 @@ import { PLAYER_MARKERS, placePlayerMarker } from "./playerMarker";
 import { computeLayout } from "./layout";
 import { readHelpPreference, writeHelpPreference, shouldToggleHelp } from "./helpPreference";
 import { countKittens } from "./game/kittenCounts";
+import { formatBossStatus } from "./game/bossStatus";
 import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } from "./game/lastKittenCue";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
 const scoreEl = document.getElementById("score")!;
 const kittenCountsEl = document.getElementById("kitten-counts")!;
+const countsTotalsEl = document.createElement("span");
+countsTotalsEl.setAttribute("aria-live", "polite");
+const bossStatusEl = document.createElement("span");
+kittenCountsEl.append(countsTotalsEl, bossStatusEl);
 const soundIndicator = document.getElementById("sound-indicator")!;
 let gameplayHelpVisible = readHelpPreference().visible;
 const gameplayHelp = document.getElementById("help")!;
@@ -1746,7 +1751,14 @@ function render(): void {
   if (showCounts) {
     const counts = countKittens(kittens);
     const label = `Rescued: ${counts.rescued} · Remaining: ${counts.remaining}`;
-    if (kittenCountsEl.textContent !== label) { kittenCountsEl.textContent = label; updateResponsiveLayout(); }
+    const status = formatBossStatus(boss, BOSS_HITS_TO_CATCH, gameplayNow());
+    let changed = false;
+    if (countsTotalsEl.textContent !== label) { countsTotalsEl.textContent = label; changed = true; }
+    if (bossStatusEl.textContent !== (status ?? "")) { bossStatusEl.textContent = status ?? ""; changed = true; }
+    if (changed) updateResponsiveLayout();
+  } else if (bossStatusEl.textContent) {
+    bossStatusEl.textContent = "";
+    updateResponsiveLayout();
   }
   const titleEl = document.getElementById("title");
   const titleText = performance.now() < headerFeedbackUntil ? headerFeedback : "Super Kitties 🦸‍♀️";
