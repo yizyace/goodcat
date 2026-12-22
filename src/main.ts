@@ -1,3 +1,4 @@
+import { nextScoreSize, type ScoreSize } from "./scoreSize";
 // Super Kitties — Kitty Rescue
 // 1- or 2-player canvas game. Pick a hero, chase the wandering kittens, save them all.
 import { ARROW_CONTROLS, CHARACTERS, createGameplayClock, expireMoonlightPower, GAMEPLAY_TIMING, rescueKittensInRadius, selectCharacter, WASD_CONTROLS, type Character, type Controls } from "./gameplay";
@@ -22,6 +23,9 @@ import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } fro
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
+const hud = document.getElementById("hud")!;
+let scoreSize: ScoreSize = "normal";
+let scoreKeyHeld = false;
 const scoreEl = document.getElementById("score")!;
 const kittenCountsEl = document.getElementById("kitten-counts")!;
 const soundIndicator = document.getElementById("sound-indicator")!;
@@ -33,14 +37,34 @@ function updateResponsiveLayout(): void {
   const titleBand = document.getElementById("small-title")!;
   const statusBand = document.getElementById("small-status")!;
   const countsBand = kittenCountsEl;
-  const firstRowBottom = Math.ceil(Math.max(document.getElementById("hud")!.getBoundingClientRect().bottom, document.getElementById("sound-indicator")!.getBoundingClientRect().bottom));
+  const title = document.getElementById("title")!;
+  soundIndicator.style.top = "";
+  title.style.top = "";
+  const scoreRect = hud.getBoundingClientRect();
+  const soundRect = soundIndicator.getBoundingClientRect();
+  const titleRect = title.getBoundingClientRect();
+  let firstRowBottom = Math.ceil(scoreRect.bottom);
+  if (scoreRect.right + 8 > soundRect.left) {
+    soundIndicator.style.top = `${firstRowBottom + 4}px`;
+    firstRowBottom += 4 + soundRect.height;
+  } else {
+    firstRowBottom = Math.max(firstRowBottom, soundRect.bottom);
+  }
+  if (!narrow) {
+    if (scoreRect.right + 8 > titleRect.left || titleRect.right + 8 > soundRect.left) {
+      title.style.top = `${firstRowBottom + 4}px`;
+      firstRowBottom += 4 + titleRect.height;
+    } else {
+      firstRowBottom = Math.max(firstRowBottom, titleRect.bottom);
+    }
+  }
   const countsTop = firstRowBottom + 4;
   countsBand.style.top = `${countsTop}px`;
   const countsBottom = countsTop + (countsBand.hidden ? 0 : (countsBand.getBoundingClientRect().height || 25));
   const titleTop = Math.max(firstRowBottom + 4, countsBottom + 4);
   const titleHeight = titleBand.getBoundingClientRect().height || 16;
   const statusTop = titleTop + titleHeight + 2;
-  const above = narrow ? statusTop + (statusBand.getBoundingClientRect().height || 16) + 8 : countsBand.hidden ? 44 : countsBottom + 8;
+  const above = narrow ? statusTop + (statusBand.getBoundingClientRect().height || 16) + 8 : countsBand.hidden ? Math.max(44, firstRowBottom + 4) : countsBottom + 8;
   const helpTop = help.hidden ? innerHeight - 34 : help.getBoundingClientRect().top;
   const below = Math.ceil(innerHeight - helpTop + 8);
   const r = computeLayout({ viewportWidth: innerWidth, viewportHeight: innerHeight, canvasWidth: canvas.width, canvasHeight: canvas.height, spaceAbove: above, spaceBelow: below, desktopThreshold: 700 });
@@ -78,6 +102,7 @@ const pauseController = createPauseController({
     scoreEntry = null;
     score = 0;
     scoreEl.textContent = "0";
+    updateResponsiveLayout();
     resumeThemeMusic();
     state = "mode-select";
     syncGameplayHelpVisibility();
@@ -233,6 +258,7 @@ const soundController: SoundController = {
     muted = value;
     writeSoundMutedPreference(value);
     soundIndicator.textContent = value ? "Sound Off · M" : "Sound On · M";
+    updateResponsiveLayout();
     for (const media of activeMedia) media.muted = value;
     if (audioCtx && effectsGain) {
       effectsGain.gain.setTargetAtTime(value ? 0 : volumeLevels.effects / 100, audioCtx.currentTime, 0.02);
@@ -248,6 +274,7 @@ function trackMedia(media: HTMLAudioElement): void {
   media.addEventListener("error", () => activeMedia.delete(media), { once: true });
 }
 soundIndicator.textContent = muted ? "Sound Off · M" : "Sound On · M";
+updateResponsiveLayout();
 let mode: 1 | 2 = 1;
 let modeSelectIdx: 0 | 1 = readPlayerCountPreference() === 1 ? 0 : 1;
 let guideOpen = false;
@@ -432,6 +459,23 @@ const volumeKeys = new Set(["j", "k", "u", "i"]);
 window.addEventListener("keydown", (e) => {
   const target = e.target;
   const editing = state === "score-entry" || (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
+  if (e.key.toLowerCase() === "l") {
+    const next = nextScoreSize(scoreSize, {
+      key: e.key, repeat: e.repeat, ctrlKey: e.ctrlKey, metaKey: e.metaKey,
+      altKey: e.altKey, shiftKey: e.shiftKey, held: scoreKeyHeld, editing,
+      activePlay: state === "playing" && !pauseController.paused && pauseController.countdown === null,
+    });
+    scoreKeyHeld = true;
+    if (next !== scoreSize) {
+      scoreSize = next;
+      hud.classList.toggle("large", next === "large");
+      headerFeedback = `Score ${next}`;
+      headerFeedbackUntil = performance.now() + 1800;
+      updateResponsiveLayout();
+      e.preventDefault();
+    }
+    return;
+  }
   const preferenceScreen = state === "mode-select" ? "title" : state === "character-select" ? "picker" : pauseController.paused ? "paused" : state === "playing" ? "playing" : "other";
   if (highContrast.toggle(preferenceScreen, e)) {
     headerFeedback = `High Contrast ${highContrast.enabled ? "On" : "Off"}`;
@@ -506,8 +550,15 @@ window.addEventListener("keydown", (e) => {
   if (GAME_KEYS.has(k)) e.preventDefault();
 });
 const volumeKeysHeld = new Set<string>();
-window.addEventListener("keyup", (e) => { keys.delete(e.key.toLowerCase()); volumeKeysHeld.delete(e.key.toLowerCase()); pauseController.handleKeyUp(e); });
+window.addEventListener("keyup", (e) => {
+  const key = e.key.toLowerCase();
+  if (key === "l") scoreKeyHeld = false;
+  keys.delete(key);
+  volumeKeysHeld.delete(key);
+  pauseController.handleKeyUp(e);
+});
 window.addEventListener("blur", () => {
+  scoreKeyHeld = false;
   volumeKeysHeld.clear();
   if (state !== "playing") return;
   pauseController.handleBlur();
@@ -794,6 +845,7 @@ function startGame(restartPaused = false): void {
   }
   score = 0;
   scoreEl.textContent = "0";
+  updateResponsiveLayout();
   particles.length = 0;
   powerUps.length = 0;
   floatingScores.length = 0;
@@ -853,6 +905,7 @@ function pointsForBoss(b: Boss, now: number): number {
 function awardPoints(amount: number, atX: number, atY: number): void {
   score += amount;
   scoreEl.textContent = score.toLocaleString();
+  updateResponsiveLayout();
   floatingScores.push({
     x: atX,
     y: atY,
@@ -2083,7 +2136,7 @@ function drawKeyboardGuide(): void {
   ctx.fillStyle = "#fff"; ctx.font = "bold 20px system-ui";
   ctx.fillText("P  Pause / resume     ·     C  Start countdown", W / 2, 426);
   ctx.fillText("R  Restart     ·     T  Return to title while paused", W / 2, 462);
-  ctx.fillText("H  Toggle gameplay hints during play", W / 2, 498);
+  ctx.fillText("H  Toggle gameplay hints     ·     L score size", W / 2, 498);
   ctx.fillStyle = "#ffd0e8"; ctx.font = "bold 20px system-ui";
   ctx.fillText("H or ESC: close guide", W / 2, H - 102);
 }

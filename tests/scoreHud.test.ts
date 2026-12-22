@@ -1,0 +1,175 @@
+import { afterEach, expect, it, vi } from "vitest";
+
+// Canvas and audio doubles follow the selection flow tests.
+function anything(overrides: Record<string | symbol, unknown> = {}): any {
+  const target: any = function () {};
+  return new Proxy(target, {
+    get(_t, key) {
+      if (key in overrides) return overrides[key];
+      if (key === Symbol.toPrimitive) return () => 0;
+      if (key === "then") return undefined;
+      return (overrides[key] = anything());
+    },
+    set(_t, key, value) { overrides[key] = value; return true; },
+    apply: () => anything(),
+    construct: () => anything(),
+  });
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+async function boot(width: number) {
+  vi.resetModules();
+  const counts = await import("../src/game/kittenCounts");
+  const roster = vi.spyOn(counts, "countKittens");
+  const narrow = width <= 700;
+  const height = 568;
+  let now = 0;
+  let large = false;
+  let long = false;
+  let frame: FrameRequestCallback;
+  const listeners: Record<string, ((event: unknown) => void)[]> = {};
+  const props: Record<string, string> = {};
+  const nodes: Record<string, HTMLElement> = {};
+  function node(id: string) {
+    return nodes[id] ??= anything({
+      style: {}, hidden: false, textContent: "",
+      width: 960, height: 640,
+      classList: { toggle: (_name: string, value: boolean) => { large = value; } },
+      getBoundingClientRect() {
+        const top = parseFloat(nodes[id].style.top) || (narrow ? 4 : 8);
+        const rect = (left: number, w: number, h: number, y = top) =>
+          ({ left, right: left + w, height: h, top: y, bottom: y + h });
+        switch (id) {
+          case "hud": return rect(8, long ? Math.min(width - 16, 390) : large ? 170 : 120, large ? 38 : 26);
+          case "sound-indicator": return rect(width - 130, 120, 30);
+          case "title": return rect(width / 2 - 95, 190, 28);
+          case "help": return rect(6, width - 12, 72, height - 76);
+          case "small-title": return rect(6, width - 12, 32, parseFloat(props["--header-top"]));
+          case "small-status": return rect(6, width - 12, 48, parseFloat(props["--status-top"]));
+          default: return rect(8, 245, 26);
+        }
+      },
+    });
+  }
+  vi.stubGlobal("window", {
+    addEventListener(type: string, fn: (event: unknown) => void) { (listeners[type] ??= []).push(fn); },
+    matchMedia: () => anything({ matches: false }),
+  });
+  vi.stubGlobal("document", {
+    getElementById: node, createElement: () => anything(), addEventListener() {},
+    documentElement: anything({ style: { setProperty(k: string, v: string) { props[k] = v; } } }),
+  });
+  vi.stubGlobal("innerWidth", width);
+  vi.stubGlobal("innerHeight", height);
+  vi.stubGlobal("location", { search: "", hash: "" });
+  vi.stubGlobal("HTMLElement", class {});
+  vi.stubGlobal("Audio", function () { return anything({ play: () => Promise.resolve() }); });
+  vi.stubGlobal("AudioContext", function () { return anything(); });
+  vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => { if (fn.name === "frame") frame = fn; });
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  await import("../src/main");
+  function tick(ms = 0) { now += ms; frame(now); }
+  function send(type: string, key = "", repeat = false) {
+    const preventDefault = vi.fn();
+    listeners[type].forEach(fn => fn({ key, repeat, preventDefault, target: null }));
+    return preventDefault;
+  }
+  function press(key: string) { send("keydown", key); tick(); send("keyup", key); }
+  function checkLayout() {
+    const rect = (id: string) => node(id).getBoundingClientRect();
+    const rows = ["hud", "sound-indicator", ...(narrow ? [] : ["title"])];
+    for (const [i, id] of rows.entries()) {
+      const a = rect(id);
+      expect(a.right).toBeLessThanOrEqual(width);
+      for (const other of rows.slice(i + 1)) {
+        const b = rect(other);
+        expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top).toBe(true);
+      }
+    }
+    let bottom = Math.max(...rows.map(id => rect(id).bottom));
+    for (const id of ["kitten-counts", ...(narrow ? ["small-title", "small-status"] : [])]) {
+      expect(rect(id).top).toBeGreaterThan(bottom);
+      bottom = rect(id).bottom;
+    }
+    const [above,, below] = node("app").style.inset.split(" ").map(parseFloat);
+    expect(above).toBeGreaterThan(bottom);
+    expect(height - below).toBeLessThan(node("help").hidden ? height : rect("help").top);
+    expect(parseFloat(node("game").style.height)).toBeCloseTo(Math.min(width / 1.5, height - above - below));
+  }
+  tick();
+  press("l");
+  expect(large).toBe(false);
+  press("1"); press("Enter"); press("Enter");
+  expect(node("kitten-counts").hidden).toBe(false);
+  return {
+    node, press, send, tick, checkLayout, large: () => large,
+    stretch() { long = true; send("resize"); },
+    rescue() {
+      // Place one live kitten on the stationary solo hero.
+      const kitten = roster.mock.lastCall![0].find(k => !k.saved)!;
+      Object.assign(kitten, { x: 480, y: 320 });
+      tick();
+      expect(kitten.saved).toBe(true);
+    },
+  };
+}
+
+it.each([320, 390, 700, 701, 1280])("separates HUD rows and canvas at %ipx", async width => {
+  const game = await boot(width);
+  expect(game.large()).toBe(false);
+  game.checkLayout();
+  game.press("l");
+  expect(game.large()).toBe(true);
+  game.checkLayout();
+  game.stretch();
+  game.checkLayout();
+  game.press("h");
+  expect(game.node("help").hidden).toBe(true);
+  game.press("l");
+  expect(game.node("small-title").textContent).toContain("Score normal");
+  game.checkLayout();
+});
+
+it("preserves live awards and consumes a held L only once", async () => {
+  const g = await boot(1280);
+  const score = () => g.node("score").textContent;
+  g.rescue();
+  expect(score()).toBe((5000).toLocaleString());
+  expect(g.send("keydown", "l")).toHaveBeenCalledOnce();
+  g.tick();
+  expect(g.node("title").textContent).toBe("Score large");
+  g.send("keydown", "l", true);
+  g.send("keydown", "l");
+  expect(g.large()).toBe(true);
+  expect(score()).toBe((5000).toLocaleString());
+  g.rescue();
+  expect(score()).toBe((10000).toLocaleString());
+  g.send("keyup", "l");
+  g.press("l");
+  expect(g.large()).toBe(false);
+  expect(score()).toBe((10000).toLocaleString());
+  g.rescue();
+  expect(score()).toBe((15000).toLocaleString());
+  g.tick(1799);
+  expect(g.node("title").textContent).toBe("Score normal");
+  g.tick(1);
+  expect(g.node("title").textContent).toContain("Super Kitties");
+});
+
+it("clears held input on blur and ignores pause and countdown", async () => {
+  const g = await boot(390);
+  g.send("keydown", "l");
+  g.send("blur");
+  g.press("p");
+  g.press("l");
+  expect(g.large()).toBe(false);
+  g.press("p");
+  g.press("l");
+  g.press("c");
+  g.press("l");
+  expect(g.large()).toBe(false);
+});

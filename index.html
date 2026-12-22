@@ -41,6 +41,7 @@
         letter-spacing: 1px;
         pointer-events: none;
       }
+      #hud.large { font-size: 28px; }
       #title {
         position: fixed;
         top: 8px;
@@ -105,8 +106,9 @@
         #small-title { top:var(--header-top, 24px); }
         #small-status { top:var(--status-top, 40px); }
         #app { inset: var(--app-top, 56px) 0 var(--app-bottom, 60px); }
-        #hud { top:4px; max-width:45vw; white-space:nowrap; }
+        #hud { top:4px; width:max-content; max-width:calc(100vw - 16px); overflow-wrap:anywhere; }
         #title { display:none; }
+        #hud.large { font-size:18px; }
         #sound-indicator { top:4px; }
         #help { line-height:16px; }
       }
@@ -124,7 +126,7 @@
     <div id="title">Super Kitties 🦸‍♀️</div>
     <div id="sound-indicator" aria-live="polite"></div>
     <div id="small-title"></div><div id="small-status"></div>
-    <div id="help">P1: Arrows · P2: WASD · Save the kittens together!</div>
+    <div id="help">P1: Arrows · P2: WASD · L score size · Save the kittens together!</div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
