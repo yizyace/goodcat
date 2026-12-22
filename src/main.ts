@@ -1,5 +1,5 @@
-import { readScoreSizePreference, writeScoreSizePreference } from "./scoreSizePreference";
-import { nextScoreSize, type ScoreSize } from "./scoreSize";
+import { clearScoreSizePreference, readScoreSizePreference, writeScoreSizePreference } from "./scoreSizePreference";
+import { canChangeScoreSize, resolveScoreSize, nextScoreSize, type ScoreSize } from "./scoreSize";
 // Super Kitties — Kitty Rescue
 // 1- or 2-player canvas game. Pick a hero, chase the wandering kittens, save them all.
 import { ARROW_CONTROLS, CHARACTERS, createGameplayClock, expireMoonlightPower, GAMEPLAY_TIMING, rescueKittensInRadius, selectCharacter, WASD_CONTROLS, type Character, type Controls } from "./gameplay";
@@ -25,15 +25,17 @@ import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } fro
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
 const hud = document.getElementById("hud")!;
-let scoreSize: ScoreSize = readScoreSizePreference() ?? "normal";
-hud.classList.toggle("large", scoreSize === "large");
-let scoreKeyHeld = false;
+let override: ScoreSize | null = readScoreSizePreference();
+let scoreSize: ScoreSize;
+const scoreKeysHeld = new Set<string>();
 const scoreEl = document.getElementById("score")!;
 const kittenCountsEl = document.getElementById("kitten-counts")!;
 const soundIndicator = document.getElementById("sound-indicator")!;
 let gameplayHelpVisible = readHelpPreference().visible;
 const gameplayHelp = document.getElementById("help")!;
 function updateResponsiveLayout(): void {
+  scoreSize = resolveScoreSize(override, innerWidth);
+  hud.classList.toggle("large", scoreSize === "large");
   const narrow = innerWidth < 701;
   const help = gameplayHelp;
   const titleBand = document.getElementById("small-title")!;
@@ -461,22 +463,28 @@ const volumeKeys = new Set(["j", "k", "u", "i"]);
 window.addEventListener("keydown", (e) => {
   const target = e.target;
   const editing = state === "score-entry" || (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
-  if (e.key.toLowerCase() === "l") {
-    const next = nextScoreSize(scoreSize, {
+  const scoreKey = e.key.toLowerCase();
+  if (scoreKey === "l" || scoreKey === "0") {
+    const input = {
       key: e.key, repeat: e.repeat, ctrlKey: e.ctrlKey, metaKey: e.metaKey,
-      altKey: e.altKey, shiftKey: e.shiftKey, held: scoreKeyHeld, editing,
+      altKey: e.altKey, shiftKey: e.shiftKey, held: scoreKeysHeld.has(scoreKey), editing,
       activePlay: state === "playing" && !pauseController.paused && pauseController.countdown === null,
-    });
-    scoreKeyHeld = true;
-    if (next !== scoreSize) {
-      scoreSize = next;
+    };
+    scoreKeysHeld.add(scoreKey);
+    if (scoreKey === "0") {
+      if (!canChangeScoreSize(input)) return;
+      override = null;
+      clearScoreSizePreference();
+    } else {
+      const next = nextScoreSize(scoreSize, input);
+      if (next === scoreSize) return;
+      override = next;
       writeScoreSizePreference(next);
-      hud.classList.toggle("large", next === "large");
-      headerFeedback = `Score ${next}`;
-      headerFeedbackUntil = performance.now() + 1800;
-      updateResponsiveLayout();
-      e.preventDefault();
     }
+    headerFeedback = override === null ? "Score auto" : `Score ${override}`;
+    headerFeedbackUntil = performance.now() + 1800;
+    updateResponsiveLayout();
+    e.preventDefault();
     return;
   }
   const preferenceScreen = state === "mode-select" ? "title" : state === "character-select" ? "picker" : pauseController.paused ? "paused" : state === "playing" ? "playing" : "other";
@@ -555,13 +563,13 @@ window.addEventListener("keydown", (e) => {
 const volumeKeysHeld = new Set<string>();
 window.addEventListener("keyup", (e) => {
   const key = e.key.toLowerCase();
-  if (key === "l") scoreKeyHeld = false;
+  scoreKeysHeld.delete(key);
   keys.delete(key);
   volumeKeysHeld.delete(key);
   pauseController.handleKeyUp(e);
 });
 window.addEventListener("blur", () => {
-  scoreKeyHeld = false;
+  scoreKeysHeld.clear();
   volumeKeysHeld.clear();
   if (state !== "playing") return;
   pauseController.handleBlur();
@@ -2139,7 +2147,7 @@ function drawKeyboardGuide(): void {
   ctx.fillStyle = "#fff"; ctx.font = "bold 20px system-ui";
   ctx.fillText("P  Pause / resume     ·     C  Start countdown", W / 2, 426);
   ctx.fillText("R  Restart     ·     T  Return to title while paused", W / 2, 462);
-  ctx.fillText("H  Toggle gameplay hints     ·     L score size", W / 2, 498);
+  ctx.fillText("H  Toggle hints   ·   L  Score size   ·   0  Reset score size to auto", W / 2, 498);
   ctx.fillStyle = "#ffd0e8"; ctx.font = "bold 20px system-ui";
   ctx.fillText("H or ESC: close guide", W / 2, H - 102);
 }

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { nextScoreSize, type ScoreSizeInput } from "../src/scoreSize";
+import { resolveScoreSize, nextScoreSize, type ScoreSizeInput } from "../src/scoreSize";
 
 const press: ScoreSizeInput = {
   key: "l", repeat: false, ctrlKey: false, metaKey: false, altKey: false,
@@ -19,4 +19,11 @@ it.each([
   for (const size of ["normal", "large"] as const) {
     expect(nextScoreSize(size, { ...press, ...change })).toBe(size);
   }
+});
+
+it("uses the inclusive narrow breakpoint only in auto mode", () => {
+  expect(resolveScoreSize(null, 700)).toBe("large");
+  expect(resolveScoreSize(null, 701)).toBe("normal");
+  expect(resolveScoreSize("normal", 320)).toBe("normal");
+  expect(resolveScoreSize("large", 1280)).toBe("large");
 });

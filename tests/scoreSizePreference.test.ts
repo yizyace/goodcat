@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import {
+  clearScoreSizePreference as clear,
   SCORE_SIZE_STORAGE_KEY as key,
   readScoreSizePreference as read,
   writeScoreSizePreference as write,
@@ -43,4 +44,12 @@ it("guards both missing storage and a throwing localStorage getter", () => {
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("clears only the score choice and tolerates denied removal", () => {
+  const data = new Map([[key, "large"], ["sound", "off"]]);
+  clear({ removeItem: name => data.delete(name) });
+  expect(read({ getItem: name => data.get(name) ?? null })).toBeNull();
+  expect([...data]).toEqual([["sound", "off"]]);
+  expect(() => clear({ removeItem() { throw new Error("blocked"); } })).not.toThrow();
 });

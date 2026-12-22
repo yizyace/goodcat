@@ -21,13 +21,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-type Store = Pick<Storage, "getItem" | "setItem">;
+type Store = Pick<Storage, "getItem" | "setItem"> & Partial<Pick<Storage, "removeItem">>;
 
-async function boot(width: number, localStorage?: Store, expectedLarge = false) {
+async function boot(width: number, localStorage?: Store, expectedLarge = width <= 700) {
   vi.resetModules();
   const counts = await import("../src/game/kittenCounts");
   const roster = vi.spyOn(counts, "countKittens");
-  const narrow = width <= 700;
+  let narrow = width <= 700;
   const height = 568;
   let now = 0;
   let large = false;
@@ -80,9 +80,9 @@ async function boot(width: number, localStorage?: Store, expectedLarge = false) 
   vi.spyOn(performance, "now").mockImplementation(() => now);
   await import("../src/main");
   function tick(ms = 0) { now += ms; frame(now); }
-  function send(type: string, key = "", repeat = false) {
+  function send(type: string, key = "", repeat = false, extra: Partial<KeyboardEvent> = {}) {
     const preventDefault = vi.fn();
-    listeners[type].forEach(fn => fn({ key, repeat, preventDefault, target: null }));
+    listeners[type].forEach(fn => fn({ key, repeat, preventDefault, target: null, ...extra }));
     return preventDefault;
   }
   function press(key: string) { send("keydown", key); tick(); send("keyup", key); }
@@ -116,6 +116,12 @@ async function boot(width: number, localStorage?: Store, expectedLarge = false) 
   expect(node("kitten-counts").hidden).toBe(false);
   return {
     node, press, send, tick, checkLayout, large: () => large,
+    resize(next: number, type = "resize") {
+      width = next;
+      narrow = width <= 700;
+      vi.stubGlobal("innerWidth", width);
+      send(type);
+    },
     stretch() { long = true; send("resize"); },
     rescue() {
       // Place one live kitten on the stationary solo hero.
@@ -129,17 +135,17 @@ async function boot(width: number, localStorage?: Store, expectedLarge = false) 
 
 it.each([320, 390, 700, 701, 1280])("separates HUD rows and canvas at %ipx", async width => {
   const game = await boot(width);
-  expect(game.large()).toBe(false);
+  expect(game.large()).toBe(width <= 700);
   game.checkLayout();
   game.press("l");
-  expect(game.large()).toBe(true);
+  expect(game.large()).toBe(width > 700);
   game.checkLayout();
   game.stretch();
   game.checkLayout();
   game.press("h");
   expect(game.node("help").hidden).toBe(true);
   game.press("l");
-  expect(game.node("small-title").textContent).toContain("Score normal");
+  expect(game.node("small-title").textContent).toContain(width <= 700 ? "Score large" : "Score normal");
   game.checkLayout();
 });
 
@@ -173,12 +179,17 @@ it("clears held input on blur and ignores pause and countdown", async () => {
   const g = await boot(390);
   g.send("keydown", "l");
   g.send("blur");
-  g.press("p");
-  g.press("l");
+  g.press("0");
   expect(g.large()).toBe(false);
   g.press("p");
   g.press("l");
+  expect(g.large()).toBe(true);
+  g.press("l");
+  g.press("p");
+  g.press("0");
+  g.press("l");
   g.press("c");
+  g.press("0");
   g.press("l");
   expect(g.large()).toBe(false);
 });
@@ -195,28 +206,92 @@ it.each([320, 390, 700, 701, 1280])("restores both sizes across reloads at %ipx"
   initial.send("resize");
   expect(writes()).toEqual([]);
   initial.press("l");
-  expect(writes()).toEqual([[key, "large"]]);
-  for (const large of [true, false]) {
+  const first = width > 700;
+  const choices = [first, !first].map(large => [key, large ? "large" : "normal"]);
+  expect(writes()).toEqual(choices.slice(0, 1));
+  for (const large of [first, !first]) {
     const game = await boot(width, storage, large);
     game.checkLayout();
     game.rescue();
     expect(game.node("score").textContent).toBe((5000).toLocaleString());
     game.checkLayout();
-    expect(writes()).toHaveLength(large ? 1 : 2);
-    if (large) game.press("l");
+    expect(writes()).toHaveLength(large === first ? 1 : 2);
+    game.resize(width <= 700 ? 1280 : 320);
+    expect(game.large()).toBe(large);
+    if (large === first) game.press("l");
   }
-  expect(writes()).toEqual([[key, "large"], [key, "normal"]]);
+  expect(writes()).toEqual(choices);
 });
 
 it.each([320, 390, 700, 701, 1280])("keeps session controls when storage fails at %ipx", async width => {
   function denied(): never { throw new Error("blocked"); }
-  const game = await boot(width, { getItem: denied, setItem: denied });
-  for (const large of [true, false]) {
+  const game = await boot(width, { getItem: denied, setItem: denied, removeItem: denied });
+  for (const [index, large] of [width > 700, width <= 700].entries()) {
     game.press("l");
     expect(game.large()).toBe(large);
     expect(game.node("title").textContent).toBe(large ? "Score large" : "Score normal");
     game.rescue();
-    expect(game.node("score").textContent).toBe((large ? 5000 : 10000).toLocaleString());
+    expect(game.node("score").textContent).toBe(((index + 1) * 5000).toLocaleString());
     game.checkLayout();
   }
+  game.press("l");
+  game.press("0");
+  expect(game.large()).toBe(width <= 700);
+});
+
+it.each(["normal", "large"])("resets saved %s even when it matches the viewport", async size => {
+  const key = "goodcat.scoreSize";
+  const data = new Map([[key, size], ["other", "keep"]]);
+  const storage = {
+    getItem: (name: string) => data.get(name) ?? null,
+    setItem: vi.fn((name: string, value: string) => data.set(name, value)),
+    removeItem: vi.fn((name: string) => data.delete(name)),
+  };
+  const large = size === "large";
+  const game = await boot(large ? 1280 : 320, storage, large);
+  game.press("0");
+  expect(game.large()).toBe(!large);
+  expect(data.has(key)).toBe(false);
+  game.press("l");
+  expect(data.get(key)).toBe(size);
+  storage.setItem.mockClear();
+  game.resize(large ? 320 : 1280);
+  expect(game.large()).toBe(large);
+  game.press("h");
+  game.press("0");
+  expect(game.node("title").textContent).toBe("Score auto");
+  expect(data.has(key)).toBe(false);
+  expect(data.get("other")).toBe("keep");
+  game.stretch();
+  for (const width of [701, 700, 701, 320, 1280]) {
+    game.resize(width);
+    expect(game.large()).toBe(width <= 700);
+    game.checkLayout();
+  }
+  expect(storage.setItem.mock.calls.some(([name]) => name === key)).toBe(false);
+  const fresh = await boot(320, storage);
+  fresh.resize(701, "orientationchange");
+  expect(fresh.large()).toBe(false);
+});
+
+it("guards reset independently from L and resets immediately after blur", async () => {
+  const removeItem = vi.fn();
+  const g = await boot(320, { getItem: () => null, setItem() {}, removeItem });
+  g.send("keydown", "l");
+  for (const extra of [{ ctrlKey: true }, { shiftKey: true }, { metaKey: true }, { altKey: true },
+    { target: Object.assign(new HTMLElement(), { tagName: "INPUT" }) }]) {
+    g.send("keydown", "0", false, extra);
+    g.send("keyup", "0");
+  }
+  g.send("keydown", "0", true);
+  g.send("keyup", "0");
+  expect(g.large()).toBe(false);
+  expect(g.send("keydown", "0")).toHaveBeenCalledOnce();
+  expect(g.large()).toBe(true);
+  g.send("keydown", "0");
+  expect(removeItem).toHaveBeenCalledOnce();
+  g.send("blur");
+  g.press("p");
+  g.press("0");
+  expect(removeItem).toHaveBeenCalledTimes(2);
 });

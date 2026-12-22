@@ -11,9 +11,16 @@ export type ScoreSizeInput = {
   held: boolean;
 };
 
+export function resolveScoreSize(override: ScoreSize | null, viewportWidth: number): ScoreSize {
+  return override ?? (viewportWidth <= 700 ? "large" : "normal");
+}
+
+export function canChangeScoreSize(input: ScoreSizeInput): boolean {
+  return input.activePlay && !input.editing && !input.repeat && !input.held &&
+    !input.ctrlKey && !input.metaKey && !input.altKey && !input.shiftKey;
+}
+
 export function nextScoreSize(current: ScoreSize, input: ScoreSizeInput): ScoreSize {
-  if (input.key.toLowerCase() !== "l" || input.repeat || input.held ||
-      input.ctrlKey || input.metaKey || input.altKey || input.shiftKey ||
-      !input.activePlay || input.editing) return current;
+  if (input.key.toLowerCase() !== "l" || !canChangeScoreSize(input)) return current;
   return current === "normal" ? "large" : "normal";
 }
