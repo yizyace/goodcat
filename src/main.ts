@@ -19,6 +19,7 @@ import { computeLayout } from "./layout";
 import { readHelpPreference, writeHelpPreference, shouldToggleHelp } from "./helpPreference";
 import { countKittens } from "./game/kittenCounts";
 import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } from "./game/lastKittenCue";
+import { drawStickerAlbum, readEarnedStickers, type StorageLike } from "./extras/stickerAlbum";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -2009,6 +2010,10 @@ function roundRect(x: number, y: number, w: number, h: number, r: number): void 
 function renderModeSelect(): void {
   drawTitleBackground();
   if (guideOpen) { drawKeyboardGuide(); return; }
+
+  let stickerStorage: StorageLike | null = null;
+  try { stickerStorage = window.localStorage; } catch { /* Storage can be unavailable. */ }
+  drawStickerAlbum(ctx, readEarnedStickers(stickerStorage));
 
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
