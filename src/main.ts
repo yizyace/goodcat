@@ -19,6 +19,7 @@ import { computeLayout } from "./layout";
 import { readHelpPreference, writeHelpPreference, shouldToggleHelp } from "./helpPreference";
 import { countKittens } from "./game/kittenCounts";
 import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } from "./game/lastKittenCue";
+import { HERO_PICTURE_HINT, HERO_PICTURE_HINT_Y, isSaveHeroPictureKey, saveHeroPicture, SAVED_TEXT } from "./extras/saveHeroPicture";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -61,7 +62,7 @@ window.addEventListener("resize", updateResponsiveLayout);
 window.addEventListener("orientationchange", updateResponsiveLayout);
 window.addEventListener("resize", () => requestAnimationFrame(updateResponsiveLayout));
 updateResponsiveLayout();
-const ctx = canvas.getContext("2d")!;
+let ctx = canvas.getContext("2d")!;
 let pauseOverlay = false;
 let pauseCountdown: number | null = null;
 const gameplayClock = createGameplayClock(() => performance.now());
@@ -433,6 +434,25 @@ window.addEventListener("keydown", (e) => {
   const target = e.target;
   const editing = state === "score-entry" || (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
   const preferenceScreen = state === "mode-select" ? "title" : state === "character-select" ? "picker" : pauseController.paused ? "paused" : state === "playing" ? "playing" : "other";
+  if (state === "character-select" && isSaveHeroPictureKey(e.key, e.repeat, e.ctrlKey, e.metaKey, e.altKey) && !editing) {
+    const highlighted = CHARACTERS[charSelectIdx];
+    headerFeedback = SAVED_TEXT;
+    headerFeedbackUntil = performance.now() + 3000;
+    void saveHeroPicture({
+      canvas,
+      heroName: highlighted.name,
+      drawHero: (pictureCtx) => {
+        pictureCtx.save();
+        pictureCtx.translate(canvas.width / 2, canvas.height / 2 + 30);
+        pictureCtx.scale(2.4, 2.4);
+        const previous = ctx;
+        ctx = pictureCtx;
+        try { drawHeroBody(highlighted, 1); } finally { ctx = previous; }
+        pictureCtx.restore();
+      },
+    });
+    e.preventDefault(); return;
+  }
   if (highContrast.toggle(preferenceScreen, e)) {
     headerFeedback = `High Contrast ${highContrast.enabled ? "On" : "Off"}`;
     headerFeedbackUntil = performance.now() + 1800;
@@ -2163,6 +2183,9 @@ function renderCharSelect(): void {
   ctx.font = "20px system-ui";
   ctx.fillStyle = "#ffe08a";
   ctx.fillText("Menu navigation: ← → choose · ENTER lock in · ESC back", W / 2, H - 96);
+  ctx.fillStyle = "#fff";
+  ctx.font = "16px system-ui";
+  ctx.fillText(HERO_PICTURE_HINT, W / 2, HERO_PICTURE_HINT_Y);
   drawVolumeStatus();
 }
 
