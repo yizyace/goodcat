@@ -885,7 +885,7 @@ function showFirstKittenSticker(now: number): void {
   }
   if (!awardFirstKittenSticker(storage)) return;
   stickerMessagePending = true;
-  if (now >= headerFeedbackUntil) showPendingStickerMessage(now);
+  if (performance.now() >= headerFeedbackUntil) showPendingStickerMessage(now);
 }
 
 function showPendingStickerMessage(now: number): void {
@@ -1778,7 +1778,8 @@ function emitBossCaughtBurst(x: number, y: number): void {
 
 function render(): void {
   const now = gameplayNow();
-  if (stickerMessagePending && now >= headerFeedbackUntil) showPendingStickerMessage(now);
+  const wallNow = performance.now();
+  if (stickerMessagePending && wallNow >= headerFeedbackUntil) showPendingStickerMessage(now);
   const showCounts = state === "playing" || state === "intermission";
   if (kittenCountsEl.hidden === showCounts) { kittenCountsEl.hidden = !showCounts; updateResponsiveLayout(); }
   if (showCounts) {
@@ -1790,7 +1791,7 @@ function render(): void {
   const stickerVisible = now < stickerMessageUntil;
   const titleText = stickerVisible
     ? FIRST_KITTEN_STICKER_MESSAGE
-    : now < headerFeedbackUntil ? headerFeedback : "Super Kitties 🦸‍♀️";
+    : wallNow < headerFeedbackUntil ? headerFeedback : "Super Kitties 🦸‍♀️";
   if (titleEl && titleEl.textContent !== titleText) titleEl.textContent = titleText;
   if (stickerVisible && titleEl) {
     titleEl.style.color = FIRST_KITTEN_STICKER_INK;
