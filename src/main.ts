@@ -19,6 +19,7 @@ import { computeLayout } from "./layout";
 import { readHelpPreference, writeHelpPreference, shouldToggleHelp } from "./helpPreference";
 import { countKittens } from "./game/kittenCounts";
 import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } from "./game/lastKittenCue";
+import { awardTwoHeroSticker, TWO_HERO_STICKER_DURATION_MS, TWO_HERO_STICKER_INK, TWO_HERO_STICKER_MESSAGE } from "./extras/twoHeroSticker";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -223,6 +224,8 @@ const lowFlash = createLowFlashPreference();
 const highContrast = createHighContrastPreference();
 let headerFeedback = "";
 let headerFeedbackUntil = 0;
+let queuedStickerFeedback = "";
+let titleFeedbackInk = "";
 let muted = readSoundMutedPreference();
 let volumeLevels = readAudioVolumeLevels();
 let volumeFeedback = "";
@@ -760,6 +763,15 @@ function moveWithCollision(
 }
 
 function startGame(restartPaused = false): void {
+  if (!restartPaused && awardTwoHeroSticker(mode)) {
+    const now = performance.now();
+    if (now < headerFeedbackUntil) queuedStickerFeedback = TWO_HERO_STICKER_MESSAGE;
+    else {
+      headerFeedback = TWO_HERO_STICKER_MESSAGE;
+      headerFeedbackUntil = now + TWO_HERO_STICKER_DURATION_MS;
+      titleFeedbackInk = TWO_HERO_STICKER_INK;
+    }
+  }
   for (const hero of players) stopLoopAudio(hero.powerLoop);
   stopBeamSound();
   if (restartPaused) {
@@ -1760,9 +1772,17 @@ function render(): void {
     const label = `Rescued: ${counts.rescued} · Remaining: ${counts.remaining}`;
     if (kittenCountsEl.textContent !== label) { kittenCountsEl.textContent = label; updateResponsiveLayout(); }
   }
+  const feedbackNow = performance.now();
+  if (queuedStickerFeedback && feedbackNow >= headerFeedbackUntil) {
+    headerFeedback = queuedStickerFeedback;
+    queuedStickerFeedback = "";
+    headerFeedbackUntil = feedbackNow + TWO_HERO_STICKER_DURATION_MS;
+    titleFeedbackInk = TWO_HERO_STICKER_INK;
+  }
   const titleEl = document.getElementById("title");
   const titleText = performance.now() < headerFeedbackUntil ? headerFeedback : "Super Kitties 🦸‍♀️";
   if (titleEl && titleEl.textContent !== titleText) titleEl.textContent = titleText;
+  if (titleEl) titleEl.style.color = performance.now() < headerFeedbackUntil ? titleFeedbackInk || "" : "";
   const smallTitle = document.getElementById("small-title");
   const smallStatus = document.getElementById("small-status");
   const pauseConfirmationHint = pauseController.confirmingRestart || pauseController.confirmingReturnToTitle ? "Enter confirm · Escape cancel" : "P resume · C countdown · R restart · T title";
