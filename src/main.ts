@@ -70,6 +70,11 @@ subscribeToMotionPreference(preference => { motionPreference = preference; });
 const pauseController = createPauseController({
   onRestart: () => { startGame(true); },
   onReturnToTitle: () => {
+    fpsVisible = false;
+    fpsFrames = 0;
+    fpsWindowStartedAt = null;
+    fpsValue = 0;
+    fpsKeyHeld = false;
     stopBeamSound();
     for (const p of players) endPower(p);
     pauseController.reset();
