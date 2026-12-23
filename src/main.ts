@@ -433,6 +433,8 @@ const GAME_KEYS = new Set([
 ]);
 const volumeKeys = new Set(["j", "k", "u", "i"]);
 window.addEventListener("keydown", (e) => {
+  // Leave Escape to the browser so exiting fullscreen cannot also quit play.
+  if (e.key === "Escape" && document.fullscreenElement) return;
   const target = e.target;
   if (target === fullscreenButton && (e.key === "Enter" || e.key === " ")) {
     if (e.repeat) e.preventDefault();
