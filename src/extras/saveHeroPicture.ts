@@ -28,33 +28,45 @@ function localDate(now: Date): string {
 }
 
 export function saveHeroPicture(options: HeroPictureOptions): Promise<string | null> {
-  const { canvas, heroName } = options;
-  const output = document.createElement("canvas");
-  output.width = canvas.width;
-  output.height = canvas.height;
-  const ctx = output.getContext("2d");
-  if (!ctx) return Promise.resolve(null);
+  try {
+    const { canvas, heroName } = options;
+    const output = document.createElement("canvas");
+    output.width = canvas.width;
+    output.height = canvas.height;
+    const ctx = output.getContext("2d");
+    if (!ctx) return Promise.resolve(null);
 
-  ctx.fillStyle = "#171b45";
-  ctx.fillRect(0, 0, output.width, output.height);
-  options.drawHero(ctx);
-  ctx.fillStyle = "#fff";
-  ctx.font = "bold 30px system-ui";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(heroName, output.width / 2, 70);
+    ctx.fillStyle = "#171b45";
+    ctx.fillRect(0, 0, output.width, output.height);
+    options.drawHero(ctx);
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 30px system-ui";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(heroName, output.width / 2, 70);
 
-  const filename = `${FILE_WORD}-${localDate(options.now ?? new Date())}.png`;
-  return new Promise((resolve) => {
-    output.toBlob((blob) => {
-      if (!blob) { resolve(null); return; }
-      const link = options.createLink?.() ?? document.createElement("a");
-      const url = URL.createObjectURL(blob);
-      link.href = url;
-      link.download = filename;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 0);
-      resolve(filename);
-    }, "image/png");
-  });
+    const filename = `${FILE_WORD}-${localDate(options.now ?? new Date())}.png`;
+    return new Promise((resolve) => {
+      try {
+        output.toBlob((blob) => {
+          if (!blob) { resolve(null); return; }
+          try {
+            const link = options.createLink?.() ?? document.createElement("a");
+            const url = URL.createObjectURL(blob);
+            link.href = url;
+            link.download = filename;
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 0);
+            resolve(filename);
+          } catch {
+            resolve(null);
+          }
+        }, "image/png");
+      } catch {
+        resolve(null);
+      }
+    });
+  } catch {
+    return Promise.resolve(null);
+  }
 }
