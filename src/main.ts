@@ -465,7 +465,18 @@ window.addEventListener("keydown", (e) => {
       const started = savePausedPicture({ canvas: picture, now: new Date(), createObjectURL: blob => URL.createObjectURL(blob), revokeObjectURL: url => URL.revokeObjectURL(url), download: (url, filename) => {
         const link = document.createElement("a"); link.href = url; link.download = filename; link.click();
       }});
-      if (started) { headerFeedback = SAVED_TEXT; headerFeedbackUntil = performance.now() + 3000; }
+      if (started) {
+        const showSavedMessage = () => {
+          const now = performance.now();
+          if (now < headerFeedbackUntil) {
+            window.setTimeout(showSavedMessage, headerFeedbackUntil - now);
+            return;
+          }
+          headerFeedback = SAVED_TEXT;
+          headerFeedbackUntil = performance.now() + 3000;
+        };
+        showSavedMessage();
+      }
     }
     e.preventDefault(); return;
   }

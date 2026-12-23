@@ -64,7 +64,7 @@ describe("picture constants", () => {
   it("uses the claimed key, file word and message", () => {
     expect(SAVE_PICTURE_KEY).toBe("n");
     expect(FILE_WORD).toBe("keepsake");
-    expect(SAVED_TEXT).toBe("Picture saved!");
+    expect(SAVED_TEXT).toBe("Picture saved to this device");
   });
 });
 

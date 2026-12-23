@@ -1,6 +1,6 @@
 export const SAVE_PICTURE_KEY: "n" = "n";
 export const FILE_WORD: "keepsake" = "keepsake";
-export const SAVED_TEXT: "Picture saved!" = "Picture saved!";
+export const SAVED_TEXT: "Picture saved to this device" = "Picture saved to this device";
 
 export interface PictureCanvas {
   width: number;
