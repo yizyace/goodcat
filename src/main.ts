@@ -20,6 +20,7 @@ import { readHelpPreference, writeHelpPreference, shouldToggleHelp } from "./hel
 import { countKittens } from "./game/kittenCounts";
 import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } from "./game/lastKittenCue";
 import { advancePawPrints, createPawPrintState, getVisiblePawPrints, PAW_PRINT_LIFETIME_MS, PAW_PRINT_SIZE, type PawPrintState } from "./extras/pawPrints";
+import { PAW_PRINT_DRESS_UP_STORAGE_KEY, resolvePawPrintCape } from "./extras/pawPrintCape";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -1064,6 +1065,14 @@ function safeHeroStorage(): Pick<Storage, "getItem" | "setItem"> | null {
   try { return window.localStorage; } catch { return null; }
 }
 
+function readPawPrintCape(heroCape: string, player: number): string {
+  try {
+    return resolvePawPrintCape(heroCape, window.localStorage.getItem(PAW_PRINT_DRESS_UP_STORAGE_KEY), player);
+  } catch {
+    return heroCape;
+  }
+}
+
 function isCharTaken(idx: number): boolean {
   return charSelectingPlayer === 1 && p1Char === CHARACTERS[idx];
 }
@@ -1158,7 +1167,7 @@ function updatePlaying(): void {
     id: `p${index}`,
     x: p.x,
     y: p.y,
-    cape: p.character.cape,
+    cape: readPawPrintCape(p.character.cape, index + 1),
     bitsyTrail: p.activePower?.kind === "bitsy-trail",
   })), now);
 
