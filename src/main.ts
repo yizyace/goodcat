@@ -19,6 +19,7 @@ import { computeLayout } from "./layout";
 import { readHelpPreference, writeHelpPreference, shouldToggleHelp } from "./helpPreference";
 import { countKittens } from "./game/kittenCounts";
 import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } from "./game/lastKittenCue";
+import { getTitleLetterBaselines } from "./extras/titleLetterHop";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -79,7 +80,7 @@ const pauseController = createPauseController({
     score = 0;
     scoreEl.textContent = "0";
     resumeThemeMusic();
-    state = "mode-select";
+    enterModeSelect();
     syncGameplayHelpVisibility();
   },
   onBlur: () => { keys.clear(); justPressed.clear(); },
@@ -219,6 +220,12 @@ type Particle = Vec & {
 // --- State ---------------------------------------------------------------
 
 let state: GameState = "mode-select";
+let titleVisibleAt = performance.now();
+
+function enterModeSelect(): void {
+  state = "mode-select";
+  titleVisibleAt = performance.now();
+}
 const lowFlash = createLowFlashPreference();
 const highContrast = createHighContrastPreference();
 let headerFeedback = "";
@@ -1032,7 +1039,7 @@ function updateScoreEntry(): void {
     // After submission, ENTER returns to mode-select for a fresh game.
     if (consumeJust("enter") || consumeJust(" ") || consumeJust("escape")) {
       scoreEntry = null;
-      state = "mode-select";
+      enterModeSelect();
     }
   }
 }
@@ -1080,7 +1087,7 @@ function updateCharSelect(): void {
       charSelectingPlayer = 0;
       charSelectIdx = prevIdx >= 0 ? prevIdx : 0;
     } else {
-      state = "mode-select";
+      enterModeSelect();
     }
     return;
   }
@@ -1131,7 +1138,7 @@ function updatePlaying(): void {
     stopBeamSound();
     for (const p of players) endPower(p);
     resumeThemeMusic();
-    state = "mode-select";
+    enterModeSelect();
     return;
   }
 
@@ -2015,10 +2022,10 @@ function renderModeSelect(): void {
 
   ctx.fillStyle = "#fff";
   ctx.font = "bold 64px system-ui";
-  ctx.fillText("SUPER KITTIES", W / 2, 100);
+  drawHoppingTitleLine("SUPER KITTIES", 100, performance.now() - titleVisibleAt);
   ctx.fillStyle = "#ffd0e8";
   ctx.font = "bold 28px system-ui";
-  ctx.fillText("Kitty Rescue!", W / 2, 150);
+  drawHoppingTitleLine("Kitty Rescue!", 150, performance.now() - titleVisibleAt);
 
   ctx.fillStyle = "#fff";
   ctx.font = "bold 22px system-ui";
@@ -2053,6 +2060,20 @@ function renderModeSelect(): void {
   drawVolumeStatus();
   ctx.fillStyle = "#fff"; ctx.font = "bold 16px system-ui";
   ctx.fillText(`High Contrast ${highContrast.enabled ? "On" : "Off"} (V)   ·   Low Flash ${lowFlash.enabled ? "On" : "Off"} (F)`, W / 2, H - 42);
+}
+
+function drawHoppingTitleLine(text: string, baselineY: number, elapsedMs: number): void {
+  const characters = Array.from(text);
+  const advances = characters.map(character => ctx.measureText(character).width);
+  const width = advances.reduce((total, advance) => total + advance, 0);
+  let x = W / 2 - width / 2;
+  const baselines = getTitleLetterBaselines(text, baselineY, elapsedMs, motionPreference);
+  ctx.textAlign = "left";
+  for (let index = 0; index < characters.length; index++) {
+    if (characters[index] !== " ") ctx.fillText(characters[index], x, baselines[index]);
+    x += advances[index];
+  }
+  ctx.textAlign = "center";
 }
 
 function drawVolumeStatus(): void {
