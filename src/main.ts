@@ -1,3 +1,4 @@
+import { setupFullscreen } from "./fullscreen";
 // Super Kitties — Kitty Rescue
 // 1- or 2-player canvas game. Pick a hero, chase the wandering kittens, save them all.
 import { ARROW_CONTROLS, CHARACTERS, createGameplayClock, expireMoonlightPower, GAMEPLAY_TIMING, rescueKittensInRadius, selectCharacter, WASD_CONTROLS, type Character, type Controls } from "./gameplay";
@@ -33,14 +34,14 @@ function updateResponsiveLayout(): void {
   const titleBand = document.getElementById("small-title")!;
   const statusBand = document.getElementById("small-status")!;
   const countsBand = kittenCountsEl;
-  const firstRowBottom = Math.ceil(Math.max(document.getElementById("hud")!.getBoundingClientRect().bottom, document.getElementById("sound-indicator")!.getBoundingClientRect().bottom));
+  const firstRowBottom = Math.ceil(document.getElementById("game-header")!.getBoundingClientRect().bottom);
   const countsTop = firstRowBottom + 4;
   countsBand.style.top = `${countsTop}px`;
   const countsBottom = countsTop + (countsBand.hidden ? 0 : (countsBand.getBoundingClientRect().height || 25));
   const titleTop = Math.max(firstRowBottom + 4, countsBottom + 4);
   const titleHeight = titleBand.getBoundingClientRect().height || 16;
   const statusTop = titleTop + titleHeight + 2;
-  const above = narrow ? statusTop + (statusBand.getBoundingClientRect().height || 16) + 8 : countsBand.hidden ? 44 : countsBottom + 8;
+  const above = narrow ? statusTop + (statusBand.getBoundingClientRect().height || 16) + 8 : Math.max(44, countsBottom + 8);
   const helpTop = help.hidden ? innerHeight - 34 : help.getBoundingClientRect().top;
   const below = Math.ceil(innerHeight - helpTop + 8);
   const r = computeLayout({ viewportWidth: innerWidth, viewportHeight: innerHeight, canvasWidth: canvas.width, canvasHeight: canvas.height, spaceAbove: above, spaceBelow: below, desktopThreshold: 700 });
@@ -57,6 +58,8 @@ function syncGameplayHelpVisibility(): void {
     updateResponsiveLayout();
   }
 }
+const fullscreenButton = document.getElementById("fullscreen") as HTMLButtonElement;
+setupFullscreen(document, fullscreenButton, updateResponsiveLayout);
 window.addEventListener("resize", updateResponsiveLayout);
 window.addEventListener("orientationchange", updateResponsiveLayout);
 window.addEventListener("resize", () => requestAnimationFrame(updateResponsiveLayout));
@@ -431,6 +434,10 @@ const GAME_KEYS = new Set([
 const volumeKeys = new Set(["j", "k", "u", "i"]);
 window.addEventListener("keydown", (e) => {
   const target = e.target;
+  if (target === fullscreenButton && (e.key === "Enter" || e.key === " ")) {
+    if (e.repeat) e.preventDefault();
+    return;
+  }
   const editing = state === "score-entry" || (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
   const preferenceScreen = state === "mode-select" ? "title" : state === "character-select" ? "picker" : pauseController.paused ? "paused" : state === "playing" ? "playing" : "other";
   if (highContrast.toggle(preferenceScreen, e)) {

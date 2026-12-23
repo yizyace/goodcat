@@ -32,9 +32,6 @@
         touch-action: none;
       }
       #hud {
-        position: fixed;
-        top: 8px;
-        left: 12px;
         font-size: 20px;
         font-weight: 800;
         text-shadow: 2px 2px 0 #000;
@@ -42,10 +39,6 @@
         pointer-events: none;
       }
       #title {
-        position: fixed;
-        top: 8px;
-        left: 50%;
-        transform: translateX(-50%);
         font-size: 20px;
         font-weight: 800;
         color: #ffd0e8;
@@ -79,9 +72,6 @@
         line-height: 1.25;
       }
       #sound-indicator {
-        position: fixed;
-        top: 8px;
-        right: 12px;
         z-index: 2;
         padding: 5px 10px;
         border-radius: 10px;
@@ -94,9 +84,9 @@
       }
       @media (max-width: 700px) {
         #title { display: none; }
-        #hud { font-size: 13px; left: 8px; }
+        #hud { font-size: 13px; white-space: nowrap; }
         #kitten-counts { left: 8px; right: 8px; font-size: 13px; padding: 3px 5px; text-align:center; }
-        #sound-indicator { right: 8px; font-size: 13px; padding: 4px 6px; }
+        #sound-indicator { font-size: 13px; padding: 4px 6px; }
         #help { font-size: 13px; padding: 4px 6px; bottom: 2px; width: calc(100vw - 12px); }
       }
       #small-title, #small-status { display:none; }
@@ -105,13 +95,32 @@
         #small-title { top:var(--header-top, 24px); }
         #small-status { top:var(--status-top, 40px); }
         #app { inset: var(--app-top, 56px) 0 var(--app-bottom, 60px); }
-        #hud { top:4px; max-width:45vw; white-space:nowrap; }
-        #title { display:none; }
-        #sound-indicator { top:4px; }
         #help { line-height:16px; }
       }
       @media (min-width: 701px) {
         #help { bottom: 12px; }
+      }
+      header {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 4px;
+        padding: 4px 8px 0;
+      }
+      #hud, #title { margin-right: auto; }
+      #fullscreen {
+        width: 124px;
+        min-height: 44px;
+        border: 2px solid #ffd0e8;
+        border-radius: 12px;
+        background: #542e83;
+        color: white;
+        font: 700 14px system-ui;
+        touch-action: manipulation;
+      }
+      #fullscreen:focus-visible { outline: 3px solid #ffed75; }
+      @media (max-width: 700px) {
+        #fullscreen { width: 110px; font-size: 13px; padding: 2px; }
       }
     </style>
   </head>
@@ -119,10 +128,13 @@
     <div id="app">
       <canvas id="game" width="960" height="640"></canvas>
     </div>
-    <div id="hud">🐾 Score: <span id="score">0</span></div>
+    <header id="game-header">
+      <div id="hud">🐾 Score: <span id="score">0</span></div>
+      <div id="title">Super Kitties 🦸‍♀️</div>
+      <div id="sound-indicator" aria-live="polite"></div>
+      <button id="fullscreen" type="button" hidden>Full screen</button>
+    </header>
     <div id="kitten-counts" hidden aria-live="polite"></div>
-    <div id="title">Super Kitties 🦸‍♀️</div>
-    <div id="sound-indicator" aria-live="polite"></div>
     <div id="small-title"></div><div id="small-status"></div>
     <div id="help">P1: Arrows · P2: WASD · Save the kittens together!</div>
     <script type="module" src="/src/main.ts"></script>
