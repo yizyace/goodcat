@@ -19,6 +19,7 @@ import { computeLayout } from "./layout";
 import { readHelpPreference, writeHelpPreference, shouldToggleHelp } from "./helpPreference";
 import { countKittens } from "./game/kittenCounts";
 import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } from "./game/lastKittenCue";
+import { createHoldPauseView, HOLD_PAUSE_VIEW_HINT, HOLD_PAUSE_VIEW_HINT_FONT_SIZE, HOLD_PAUSE_VIEW_HINT_INK, HOLD_PAUSE_VIEW_HINT_Y } from "./extras/holdPauseView";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -90,6 +91,7 @@ const pauseController = createPauseController({
   syncGameplayHelpVisibility();
   },
 });
+const pauseView = createHoldPauseView();
 function gameplayNow(): number { return gameplayClock.now(); }
 
 const W = canvas.width;
@@ -453,6 +455,7 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   const k = e.key.toLowerCase();
+  if (pauseView.handleKeyDown(e, state === "playing" && pauseController.paused && !pauseController.confirmingRestart && !pauseController.confirmingReturnToTitle && pauseController.countdown === null)) return;
   if (shouldToggleHelp({ key: e.key, repeat: e.repeat, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, shiftKey: e.shiftKey, activePlay: state === "playing" && !pauseController.paused && pauseController.countdown === null })) {
     gameplayHelpVisible = !gameplayHelpVisible;
     syncGameplayHelpVisibility();
@@ -506,8 +509,9 @@ window.addEventListener("keydown", (e) => {
   if (GAME_KEYS.has(k)) e.preventDefault();
 });
 const volumeKeysHeld = new Set<string>();
-window.addEventListener("keyup", (e) => { keys.delete(e.key.toLowerCase()); volumeKeysHeld.delete(e.key.toLowerCase()); pauseController.handleKeyUp(e); });
+window.addEventListener("keyup", (e) => { keys.delete(e.key.toLowerCase()); volumeKeysHeld.delete(e.key.toLowerCase()); pauseView.handleKeyUp(e); pauseController.handleKeyUp(e); });
 window.addEventListener("blur", () => {
+  pauseView.clear();
   volumeKeysHeld.clear();
   if (state !== "playing") return;
   pauseController.handleBlur();
@@ -760,6 +764,7 @@ function moveWithCollision(
 }
 
 function startGame(restartPaused = false): void {
+  pauseView.clear();
   for (const hero of players) stopLoopAudio(hero.powerLoop);
   stopBeamSound();
   if (restartPaused) {
@@ -1777,7 +1782,7 @@ function render(): void {
     renderIntermissionOverlay();
   } else if (state === "score-entry") renderScoreEntry();
   else renderPlaying();
-  if (pauseOverlay && state === "playing") renderPauseOverlay();
+  if (pauseOverlay && state === "playing" && !pauseView.held) renderPauseOverlay();
 }
 
 function renderPauseOverlay(): void {
@@ -1813,6 +1818,9 @@ function renderPauseOverlay(): void {
     ctx.fillText(`Music ${volumeLevels.music}% (J/K) · Effects ${volumeLevels.effects}% (U/I)`, W / 2, H / 2 + 75);
     ctx.fillText(`High Contrast ${highContrast.enabled ? "On" : "Off"} (V)`, W / 2, H / 2 + 95);
     ctx.fillText(`Low Flash ${lowFlash.enabled ? "On" : "Off"} (F)`, W / 2, H / 2 + 117);
+    ctx.font = `${HOLD_PAUSE_VIEW_HINT_FONT_SIZE}px system-ui, sans-serif`;
+    ctx.fillStyle = HOLD_PAUSE_VIEW_HINT_INK;
+    ctx.fillText(HOLD_PAUSE_VIEW_HINT, W / 2, HOLD_PAUSE_VIEW_HINT_Y);
   }
   if (mode === 2) {
     const legendY = H / 2 + 145;
