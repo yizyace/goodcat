@@ -1,7 +1,7 @@
 export const TITLE_LETTER_HOP_STAGGER_MS = 90;
 export const TITLE_LETTER_HOP_DURATION_MS = 360;
 export const TITLE_LETTER_HOP_HEIGHT = 8;
-export const TITLE_LETTER_HOP_CYCLE_MS = 1500;
+export const TITLE_LETTER_HOP_CYCLE_MS = 2500;
 
 export type TitleMotionPreference = "reduce" | "full";
 

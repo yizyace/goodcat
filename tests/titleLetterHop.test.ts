@@ -13,7 +13,7 @@ const PEAK = DURATION / 2;
 
 describe("title letter hop values", () => {
   it("uses the planned timing and height", () => {
-    expect([STAGGER, DURATION, HEIGHT, CYCLE]).toEqual([90, 360, 8, 1500]);
+    expect([STAGGER, DURATION, HEIGHT, CYCLE]).toEqual([90, 360, 8, 2500]);
   });
 
   it("rises along one sine arch from the baseline and back", () => {
@@ -46,6 +46,7 @@ describe("title letter hop values", () => {
   it.each(TITLES)("rests all of %s before the sequence starts again", title => {
     const lastEnd = (title.length - 1) * STAGGER + DURATION;
     expect(lastEnd).toBeLessThan(CYCLE);
+    expect(CYCLE - lastEnd).toBeGreaterThanOrEqual(900);
     for (const time of [lastEnd, (lastEnd + CYCLE) / 2, CYCLE]) {
       for (const y of getTitleLetterBaselines(title, 100, time, "full")) expect(y).toBeCloseTo(100);
     }
