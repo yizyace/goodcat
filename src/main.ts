@@ -19,6 +19,7 @@ import { computeLayout } from "./layout";
 import { readHelpPreference, writeHelpPreference, shouldToggleHelp } from "./helpPreference";
 import { countKittens } from "./game/kittenCounts";
 import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } from "./game/lastKittenCue";
+import { ALL_HEROES_STICKER_DURATION_MS, ALL_HEROES_STICKER_INK, ALL_HEROES_STICKER_MESSAGE, recordPlayedHeroes } from "./extras/allHeroesSticker";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -223,6 +224,8 @@ const lowFlash = createLowFlashPreference();
 const highContrast = createHighContrastPreference();
 let headerFeedback = "";
 let headerFeedbackUntil = 0;
+let headerFeedbackInk = "#ffd0e8";
+const queuedStickerFeedback: Array<{ message: string; ink: string; duration: number }> = [];
 let muted = readSoundMutedPreference();
 let volumeLevels = readAudioVolumeLevels();
 let volumeFeedback = "";
@@ -773,6 +776,10 @@ function startGame(restartPaused = false): void {
   keys.clear();
   players.length = 0;
   const charsToUse: Character[] = mode === 1 ? [p1Char!] : [p1Char!, p2Char!];
+  if (!restartPaused && recordPlayedHeroes(charsToUse.map((hero) => hero.id), CHARACTERS.map((hero) => hero.id), safeHeroStorage())) {
+    queuedStickerFeedback.push({ message: ALL_HEROES_STICKER_MESSAGE, ink: ALL_HEROES_STICKER_INK, duration: ALL_HEROES_STICKER_DURATION_MS });
+    showNextStickerFeedback();
+  }
   const startPositions: Vec[] = mode === 1
     ? [{ x: W / 2, y: H / 2 }]
     : [{ x: W * 0.32, y: H / 2 }, { x: W * 0.68, y: H / 2 }];
@@ -813,6 +820,19 @@ function startGame(restartPaused = false): void {
   lastKittenCue = createLastKittenCueState();
   syncGameplayHelpVisibility();
   if (restartPaused) pauseController.setPaused(true);
+}
+
+function showNextStickerFeedback(): void {
+  if (queuedStickerFeedback.length === 0) return;
+  if (performance.now() < headerFeedbackUntil) {
+    setTimeout(showNextStickerFeedback, Math.max(20, headerFeedbackUntil - performance.now()));
+    return;
+  }
+  const feedback = queuedStickerFeedback.shift()!;
+  headerFeedback = feedback.message;
+  headerFeedbackInk = feedback.ink;
+  headerFeedbackUntil = performance.now() + feedback.duration;
+  setTimeout(showNextStickerFeedback, feedback.duration);
 }
 
 function heroSpeedMultiplier(h: Hero): number {
@@ -1761,7 +1781,9 @@ function render(): void {
     if (kittenCountsEl.textContent !== label) { kittenCountsEl.textContent = label; updateResponsiveLayout(); }
   }
   const titleEl = document.getElementById("title");
-  const titleText = performance.now() < headerFeedbackUntil ? headerFeedback : "Super Kitties 🦸‍♀️";
+  const showingFeedback = performance.now() < headerFeedbackUntil;
+  const titleText = showingFeedback ? headerFeedback : "Super Kitties 🦸‍♀️";
+  if (titleEl) titleEl.style.color = showingFeedback ? headerFeedbackInk : "";
   if (titleEl && titleEl.textContent !== titleText) titleEl.textContent = titleText;
   const smallTitle = document.getElementById("small-title");
   const smallStatus = document.getElementById("small-status");
