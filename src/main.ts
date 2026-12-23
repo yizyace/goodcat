@@ -1,6 +1,7 @@
 // Super Kitties — Kitty Rescue
 // 1- or 2-player canvas game. Pick a hero, chase the wandering kittens, save them all.
 import { ARROW_CONTROLS, CHARACTERS, createGameplayClock, expireMoonlightPower, GAMEPLAY_TIMING, rescueKittensInRadius, selectCharacter, WASD_CONTROLS, type Character, type Controls } from "./gameplay";
+import { awardFirstKittenSticker, FIRST_KITTEN_STICKER_DURATION_MS, FIRST_KITTEN_STICKER_INK, FIRST_KITTEN_STICKER_MESSAGE, FIRST_KITTEN_STICKER_TEXT } from "./extras/firstKittenSticker";
 import { createPauseController } from "./game/pause";
 import { handleGuideKey } from "./keyboardGuide";
 import { getSelectionMovementHint } from "./selectionMovementHint";
@@ -223,6 +224,7 @@ const lowFlash = createLowFlashPreference();
 const highContrast = createHighContrastPreference();
 let headerFeedback = "";
 let headerFeedbackUntil = 0;
+let stickerMessageUntil = 0;
 let muted = readSoundMutedPreference();
 let volumeLevels = readAudioVolumeLevels();
 let volumeFeedback = "";
@@ -866,10 +868,24 @@ function catchKitten(k: Kitten): void {
   if (k.saved) return;
   k.saved = true;
   const now = gameplayNow();
+  showFirstKittenSticker(now);
   awardPoints(pointsForKitten(k, now), k.x, k.y);
   rescueChime();
   emitRescueBurst(k.x, k.y);
   checkLevelComplete();
+}
+
+function showFirstKittenSticker(now: number): void {
+  let storage: Storage;
+  try {
+    storage = window.localStorage;
+  } catch {
+    return;
+  }
+  if (!awardFirstKittenSticker(storage)) return;
+  headerFeedback = FIRST_KITTEN_STICKER_MESSAGE;
+  stickerMessageUntil = now + FIRST_KITTEN_STICKER_DURATION_MS;
+  headerFeedbackUntil = Number.POSITIVE_INFINITY;
 }
 
 function checkLevelComplete(): void {
@@ -900,6 +916,7 @@ function activatePower(p: Hero): void {
     const rescued = rescueKittensInRadius(p, kittens);
     for (const k of rescued) {
       const kitten = k as Kitten;
+      showFirstKittenSticker(now);
       awardPoints(pointsForKitten(kitten, now), kitten.x, kitten.y);
       rescueChime();
       emitRescueBurst(kitten.x, kitten.y);
@@ -1761,8 +1778,18 @@ function render(): void {
     if (kittenCountsEl.textContent !== label) { kittenCountsEl.textContent = label; updateResponsiveLayout(); }
   }
   const titleEl = document.getElementById("title");
-  const titleText = performance.now() < headerFeedbackUntil ? headerFeedback : "Super Kitties 🦸‍♀️";
+  const stickerVisible = gameplayNow() < stickerMessageUntil;
+  const titleText = stickerVisible
+    ? FIRST_KITTEN_STICKER_MESSAGE
+    : performance.now() < headerFeedbackUntil ? headerFeedback : "Super Kitties 🦸‍♀️";
   if (titleEl && titleEl.textContent !== titleText) titleEl.textContent = titleText;
+  if (stickerVisible && titleEl) {
+    titleEl.style.color = FIRST_KITTEN_STICKER_INK;
+    titleEl.style.fontSize = FIRST_KITTEN_STICKER_TEXT;
+  } else if (titleEl) {
+    titleEl.style.removeProperty("color");
+    titleEl.style.removeProperty("font-size");
+  }
   const smallTitle = document.getElementById("small-title");
   const smallStatus = document.getElementById("small-status");
   const pauseConfirmationHint = pauseController.confirmingRestart || pauseController.confirmingReturnToTitle ? "Enter confirm · Escape cancel" : "P resume · C countdown · R restart · T title";
