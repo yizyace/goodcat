@@ -19,6 +19,7 @@ import { computeLayout } from "./layout";
 import { readHelpPreference, writeHelpPreference, shouldToggleHelp } from "./helpPreference";
 import { countKittens } from "./game/kittenCounts";
 import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } from "./game/lastKittenCue";
+import { formatLevelBanner } from "./extras/levelNames";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -2299,7 +2300,7 @@ function renderPlaying(): void {
     ctx.font = "bold 48px system-ui";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(`LEVEL ${level}${isNight ? " — NIGHT" : ""}`, W / 2, H / 2);
+    ctx.fillText(formatLevelBanner(level, isNight), W / 2, H / 2);
   }
 
   // Level-complete banner: only fires when all kittens (and boss, if any) are done.
