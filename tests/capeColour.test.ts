@@ -83,7 +83,7 @@ describe("remembering cape colours", () => {
     writeCapeColourIndex(storage, 1, 2);
     writeCapeColourIndex(storage, 2, 5);
     expect([...storage.data.keys()]).toEqual([KEY]);
-    expect(saved(storage)).toEqual({ "1": { cape: 2, hat: 0 }, "2": { cape: 5, hat: 0 } });
+    expect(saved(storage)).toEqual({ "1": { cape: 2 }, "2": { cape: 5 } });
 
     const reloaded = fakeStorage(storage.data.get(KEY));
     expect(readCapeColourIndex(reloaded, 1)).toBe(2);
