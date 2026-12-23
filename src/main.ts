@@ -19,6 +19,7 @@ import { computeLayout } from "./layout";
 import { readHelpPreference, writeHelpPreference, shouldToggleHelp } from "./helpPreference";
 import { countKittens } from "./game/kittenCounts";
 import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } from "./game/lastKittenCue";
+import { advanceBossSpeech, BUBBLE_EDGE, BUBBLE_FILL, BUBBLE_FONT_SIZE, BUBBLE_INK, createBossSpeechState, type BossSpeechState } from "./extras/bossSpeech";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -268,6 +269,7 @@ let level = 1;
 let isNight = false;
 let levelBannerUntil = 0;
 let boss: Boss | null = null;
+let bossSpeech: BossSpeechState = createBossSpeechState();
 const BOSS_RADIUS = 26;
 const BOSS_BASE_SPEED = 2.4;
 const BOSS_INVULN_MS = 5_000;
@@ -807,6 +809,7 @@ function startGame(restartPaused = false): void {
   spawnKittens();
   // Day = Mr. Puppypaws, Night = the Cat Burglar — every level has a boss.
   boss = makeBoss(isNight ? "burglar" : "puppy");
+  bossSpeech = createBossSpeechState();
   // Theme song is for the menus; gameplay has its own ambient sounds.
   pauseThemeMusic();
   state = "playing";
@@ -1511,6 +1514,7 @@ function advanceLevel(): void {
   spawnKittens();
   // Day = Mr. Puppypaws, Night = the Cat Burglar.
   boss = makeBoss(isNight ? "burglar" : "puppy");
+  bossSpeech = createBossSpeechState();
   // Make sure transient gameplay state is fully reset for the new level.
   for (const p of players) endPower(p);
   powerUps.length = 0;
@@ -2362,6 +2366,16 @@ function drawNightOverlay(): void {
 
 function drawBoss(b: Boss): void {
   const now = gameplayNow();
+  let nearestDistance = Infinity;
+  for (const player of players) nearestDistance = Math.min(nearestDistance, Math.hypot(player.x - b.x, player.y - b.y));
+  const speech = advanceBossSpeech(bossSpeech, {
+    now,
+    kind: b.kind,
+    distance: nearestDistance,
+    caught: b.caught,
+    paused: pauseController.paused,
+  });
+  bossSpeech = speech.state;
   if (b.caught) return;
 
   const clipping = now < b.wallClipUntil;
@@ -2395,6 +2409,28 @@ function drawBoss(b: Boss): void {
   const startX = b.x - (BOSS_HITS_TO_CATCH - 1) * 9;
   for (let i = 0; i < BOSS_HITS_TO_CATCH; i++) {
     drawTinyStar(startX + i * 18, b.y - 50, i < remaining);
+  }
+
+  if (speech.bubble) {
+    const text = speech.bubble.line;
+    ctx.save();
+    ctx.font = `bold ${BUBBLE_FONT_SIZE}px sans-serif`;
+    const width = ctx.measureText(text).width + 24;
+    const height = 30;
+    const x = Math.max(width / 2 + 4, Math.min(W - width / 2 - 4, b.x));
+    const y = Math.max(height / 2 + 4, b.y - 82);
+    ctx.fillStyle = BUBBLE_FILL;
+    ctx.strokeStyle = BUBBLE_EDGE;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x - width / 2, y - height / 2, width, height, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = BUBBLE_INK;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, x, y);
+    ctx.restore();
   }
 
   // "Invulnerable" pulsing ring while in i-frames.
