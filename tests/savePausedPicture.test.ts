@@ -63,8 +63,8 @@ afterEach(() => vi.unstubAllGlobals());
 describe("picture constants", () => {
   it("uses the claimed key, file word and message", () => {
     expect(SAVE_PICTURE_KEY).toBe("n");
-    expect(FILE_WORD).toBe("rescue");
-    expect(SAVED_TEXT).toBe("Picture saved to this device");
+    expect(FILE_WORD).toBe("keepsake");
+    expect(SAVED_TEXT).toBe("Picture saved!");
   });
 });
 
@@ -107,15 +107,15 @@ describe("saving the picture", () => {
     await vi.waitFor(() => expect(h.events).toContain("revoke:blob:picture"));
     expect(h.serialized).toEqual([blob]);
     expect(h.serialized[0]).toBe(blob);
-    expect(h.downloads).toEqual([{ url: "blob:picture", filename: "rescue-20261223.png" }]);
+    expect(h.downloads).toEqual([{ url: "blob:picture", filename: "keepsake-20261223.png" }]);
     expect(h.events).toEqual(["create", "download:blob:picture", "revoke:blob:picture"]);
   });
 
   // Local-time constructor: the name must follow the player's calendar, not UTC.
   it.each([
-    [new Date(2027, 0, 5, 0, 0), "rescue-20270105.png"],
-    [new Date(2026, 8, 9, 23, 59, 59), "rescue-20260909.png"],
-    [new Date(2026, 11, 31, 23, 59, 59), "rescue-20261231.png"],
+    [new Date(2027, 0, 5, 0, 0), "keepsake-20270105.png"],
+    [new Date(2026, 8, 9, 23, 59, 59), "keepsake-20260909.png"],
+    [new Date(2026, 11, 31, 23, 59, 59), "keepsake-20261231.png"],
   ])("names the file from the local date of %s", async (now, filename) => {
     const h = harness(now);
     savePausedPicture(h.options);
