@@ -17,12 +17,14 @@ import { createHighContrastPreference } from "./highContrast";
 import { PLAYER_MARKERS, placePlayerMarker } from "./playerMarker";
 import { computeLayout } from "./layout";
 import { readHelpPreference, writeHelpPreference, shouldToggleHelp } from "./helpPreference";
-import { countKittens } from "./game/kittenCounts";
+import { renderRescueTotals } from "./game/rescueTotals";
 import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } from "./game/lastKittenCue";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
 const scoreEl = document.getElementById("score")!;
+const rescueCountsEl = document.getElementById("rescue-counts")!;
+const bossStatusEl = document.getElementById("boss-status")!;
 const kittenCountsEl = document.getElementById("kitten-counts")!;
 const soundIndicator = document.getElementById("sound-indicator")!;
 let gameplayHelpVisible = readHelpPreference().visible;
@@ -1753,12 +1755,8 @@ function emitBossCaughtBurst(x: number, y: number): void {
 // --- Render --------------------------------------------------------------
 
 function render(): void {
-  const showCounts = state === "playing" || state === "intermission";
-  if (kittenCountsEl.hidden === showCounts) { kittenCountsEl.hidden = !showCounts; updateResponsiveLayout(); }
-  if (showCounts) {
-    const counts = countKittens(kittens);
-    const label = `Rescued: ${counts.rescued} · Remaining: ${counts.remaining}`;
-    if (kittenCountsEl.textContent !== label) { kittenCountsEl.textContent = label; updateResponsiveLayout(); }
+  if (renderRescueTotals(kittenCountsEl, rescueCountsEl, bossStatusEl, state, kittens, boss, gameplayNow())) {
+    updateResponsiveLayout();
   }
   const titleEl = document.getElementById("title");
   const titleText = performance.now() < headerFeedbackUntil ? headerFeedback : "Super Kitties 🦸‍♀️";
