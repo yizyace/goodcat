@@ -70,6 +70,11 @@ subscribeToMotionPreference(preference => { motionPreference = preference; });
 const pauseController = createPauseController({
   onRestart: () => { startGame(true); },
   onReturnToTitle: () => {
+    fpsVisible = false;
+    fpsFrames = 0;
+    fpsWindowStartedAt = null;
+    fpsValue = 0;
+    fpsKeyHeld = false;
     stopBeamSound();
     for (const p of players) endPower(p);
     pauseController.reset();
@@ -423,6 +428,11 @@ function spawnKittens(): void {
 
 const keys = new Set<string>();
 const justPressed = new Set<string>();
+let fpsVisible = false;
+let fpsFrames = 0;
+let fpsWindowStartedAt: number | null = null;
+let fpsValue = 0;
+let fpsKeyHeld = false;
 const GAME_KEYS = new Set([
   "arrowup", "arrowdown", "arrowleft", "arrowright",
   "w", "a", "s", "d",
@@ -453,6 +463,17 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   const k = e.key.toLowerCase();
+  if (k === "b") {
+    const modified = e.ctrlKey || e.metaKey || e.altKey || e.shiftKey;
+    if (!editing && !modified && !e.repeat && state === "playing" && !pauseController.paused && pauseController.countdown === null && !fpsKeyHeld) {
+      fpsKeyHeld = true;
+      fpsVisible = !fpsVisible;
+      e.preventDefault();
+      return;
+    }
+    if (e.repeat || fpsKeyHeld) e.preventDefault();
+    return;
+  }
   if (shouldToggleHelp({ key: e.key, repeat: e.repeat, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, shiftKey: e.shiftKey, activePlay: state === "playing" && !pauseController.paused && pauseController.countdown === null })) {
     gameplayHelpVisible = !gameplayHelpVisible;
     syncGameplayHelpVisibility();
@@ -506,8 +527,13 @@ window.addEventListener("keydown", (e) => {
   if (GAME_KEYS.has(k)) e.preventDefault();
 });
 const volumeKeysHeld = new Set<string>();
-window.addEventListener("keyup", (e) => { keys.delete(e.key.toLowerCase()); volumeKeysHeld.delete(e.key.toLowerCase()); pauseController.handleKeyUp(e); });
+window.addEventListener("keyup", (e) => {
+  const k = e.key.toLowerCase();
+  if (k === "b") fpsKeyHeld = false;
+  keys.delete(k); volumeKeysHeld.delete(k); pauseController.handleKeyUp(e);
+});
 window.addEventListener("blur", () => {
+  fpsKeyHeld = false;
   volumeKeysHeld.clear();
   if (state !== "playing") return;
   pauseController.handleBlur();
@@ -760,6 +786,11 @@ function moveWithCollision(
 }
 
 function startGame(restartPaused = false): void {
+  fpsVisible = false;
+  fpsFrames = 0;
+  fpsWindowStartedAt = null;
+  fpsValue = 0;
+  fpsKeyHeld = false;
   for (const hero of players) stopLoopAudio(hero.powerLoop);
   stopBeamSound();
   if (restartPaused) {
@@ -3462,9 +3493,28 @@ let lastCueGameplayNow = gameplayNow();
 function frame(timestamp: number): void {
   const deltaMs = previousFrameAt === null ? 0 : Math.max(0, timestamp - previousFrameAt);
   previousFrameAt = timestamp;
+  fpsFrames++;
+  if (fpsWindowStartedAt === null) fpsWindowStartedAt = timestamp;
+  else if (timestamp - fpsWindowStartedAt >= 500) {
+    fpsValue = Math.round(fpsFrames * 1000 / (timestamp - fpsWindowStartedAt));
+    fpsFrames = 0;
+    fpsWindowStartedAt = timestamp;
+  }
   if (pauseController.countdown !== null) pauseController.advanceCountdown(deltaMs);
   update();
   render();
+  if (fpsVisible) {
+    ctx.save();
+    ctx.font = "bold 14px sans-serif";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "top";
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(20, 12, 32, 0.95)";
+    ctx.fillStyle = "#fff";
+    ctx.strokeText(`${fpsValue} FPS`, W - 10, 10);
+    ctx.fillText(`${fpsValue} FPS`, W - 10, 10);
+    ctx.restore();
+  }
   requestAnimationFrame(frame);
 }
 
