@@ -423,6 +423,7 @@ function spawnKittens(): void {
 
 const keys = new Set<string>();
 const justPressed = new Set<string>();
+let fullscreenKeyHeld = false;
 const GAME_KEYS = new Set([
   "arrowup", "arrowdown", "arrowleft", "arrowright",
   "w", "a", "s", "d",
@@ -432,6 +433,21 @@ const volumeKeys = new Set(["j", "k", "u", "i"]);
 window.addEventListener("keydown", (e) => {
   const target = e.target;
   const editing = state === "score-entry" || (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
+  if (e.key.toLowerCase() === "g" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !editing && (state === "mode-select" || state === "playing")) {
+    e.preventDefault();
+    if (!fullscreenKeyHeld) {
+      fullscreenKeyHeld = true;
+      try {
+        const operation = document.fullscreenElement
+          ? document.exitFullscreen()
+          : document.documentElement.requestFullscreen();
+        void operation.catch(() => {});
+      } catch {
+        // Fullscreen can be unavailable or rejected; gameplay is unaffected.
+      }
+    }
+    return;
+  }
   const preferenceScreen = state === "mode-select" ? "title" : state === "character-select" ? "picker" : pauseController.paused ? "paused" : state === "playing" ? "playing" : "other";
   if (highContrast.toggle(preferenceScreen, e)) {
     headerFeedback = `High Contrast ${highContrast.enabled ? "On" : "Off"}`;
@@ -506,8 +522,9 @@ window.addEventListener("keydown", (e) => {
   if (GAME_KEYS.has(k)) e.preventDefault();
 });
 const volumeKeysHeld = new Set<string>();
-window.addEventListener("keyup", (e) => { keys.delete(e.key.toLowerCase()); volumeKeysHeld.delete(e.key.toLowerCase()); pauseController.handleKeyUp(e); });
+window.addEventListener("keyup", (e) => { keys.delete(e.key.toLowerCase()); volumeKeysHeld.delete(e.key.toLowerCase()); if (e.key.toLowerCase() === "g") fullscreenKeyHeld = false; pauseController.handleKeyUp(e); });
 window.addEventListener("blur", () => {
+  fullscreenKeyHeld = false;
   volumeKeysHeld.clear();
   if (state !== "playing") return;
   pauseController.handleBlur();
