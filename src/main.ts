@@ -1,6 +1,7 @@
 // Super Kitties — Kitty Rescue
 // 1- or 2-player canvas game. Pick a hero, chase the wandering kittens, save them all.
 import { ARROW_CONTROLS, CHARACTERS, createGameplayClock, expireMoonlightPower, GAMEPLAY_TIMING, rescueKittensInRadius, selectCharacter, WASD_CONTROLS, type Character, type Controls } from "./gameplay";
+import { addLifetimeRescues, LIFETIME_RESCUES_INK, LIFETIME_RESCUES_Y, readLifetimeRescues } from "./extras/lifetimeRescues";
 import { createPauseController } from "./game/pause";
 import { handleGuideKey } from "./keyboardGuide";
 import { getSelectionMovementHint } from "./selectionMovementHint";
@@ -865,6 +866,7 @@ function awardPoints(amount: number, atX: number, atY: number): void {
 function catchKitten(k: Kitten): void {
   if (k.saved) return;
   k.saved = true;
+  addLifetimeRescues(1, safeLifetimeRescueStorage());
   const now = gameplayNow();
   awardPoints(pointsForKitten(k, now), k.x, k.y);
   rescueChime();
@@ -898,6 +900,7 @@ function activatePower(p: Hero): void {
     p.activePower = { kind: "moonlight", endsAt: now + GAMEPLAY_TIMING.moonlightDurationMs };
     playOneShot(sparksPowerupUrl);
     const rescued = rescueKittensInRadius(p, kittens);
+    if (rescued.length) addLifetimeRescues(rescued.length, safeLifetimeRescueStorage());
     for (const k of rescued) {
       const kitten = k as Kitten;
       awardPoints(pointsForKitten(kitten, now), kitten.x, kitten.y);
@@ -1059,6 +1062,10 @@ function updateModeSelect(): void {
 
 function safeHeroStorage(): Pick<Storage, "getItem" | "setItem"> | null {
   try { return window.localStorage; } catch { return null; }
+}
+
+function safeLifetimeRescueStorage(): Pick<Storage, "getItem" | "setItem"> | undefined {
+  try { return window.localStorage; } catch { return undefined; }
 }
 
 function isCharTaken(idx: number): boolean {
@@ -2009,6 +2016,17 @@ function roundRect(x: number, y: number, w: number, h: number, r: number): void 
 function renderModeSelect(): void {
   drawTitleBackground();
   if (guideOpen) { drawKeyboardGuide(); return; }
+
+  const lifetimeRescues = readLifetimeRescues(safeLifetimeRescueStorage());
+  if (lifetimeRescues > 0) {
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "bold 18px system-ui";
+    ctx.fillStyle = LIFETIME_RESCUES_INK;
+    ctx.fillText(`Kittens home safe: ${lifetimeRescues}`, W / 2, LIFETIME_RESCUES_Y);
+    ctx.restore();
+  }
 
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
