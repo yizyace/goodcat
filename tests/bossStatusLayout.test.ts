@@ -1,11 +1,5 @@
-import { execFileSync } from "node:child_process";
-import { expect, test } from "vitest";
+import { test } from "vitest";
+import { runGame } from "./helpers/bossStatusGame";
 
-for (const size of ["390x844", "568x320"]) {
-  test.each([1, 2])("boss flow at " + size + " with %i players", (count) => {
-    const output = execFileSync(process.execPath, ["tests/bossFlow.mjs", size, String(count)], {
-      encoding: "utf8",
-    });
-    expect(output).toContain(size + " " + count + "P passed");
-  }, 60000);
-}
+test.each([1, 2])("boss flow at 390x844 with %i players", count => runGame(390, 844, count));
+test.each([1, 2])("boss flow at 568x320 with %i players", count => runGame(568, 320, count));
