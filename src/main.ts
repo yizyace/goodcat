@@ -224,6 +224,16 @@ const lowFlash = createLowFlashPreference();
 const highContrast = createHighContrastPreference();
 let headerFeedback = "";
 let headerFeedbackUntil = 0;
+const queuedHeaderFeedback: Array<{ text: string; duration: number }> = [];
+function showHeaderFeedback(text: string, duration: number): void {
+  const now = performance.now();
+  if (now < headerFeedbackUntil) {
+    queuedHeaderFeedback.push({ text, duration });
+    return;
+  }
+  headerFeedback = text;
+  headerFeedbackUntil = now + duration;
+}
 let muted = readSoundMutedPreference();
 let volumeLevels = readAudioVolumeLevels();
 let volumeFeedback = "";
@@ -436,8 +446,7 @@ window.addEventListener("keydown", (e) => {
   const preferenceScreen = state === "mode-select" ? "title" : state === "character-select" ? "picker" : pauseController.paused ? "paused" : state === "playing" ? "playing" : "other";
   if (state === "character-select" && isSaveHeroPictureKey(e.key, e.repeat, e.ctrlKey, e.metaKey, e.altKey) && !editing) {
     const highlighted = CHARACTERS[charSelectIdx];
-    headerFeedback = SAVED_TEXT;
-    headerFeedbackUntil = performance.now() + 3000;
+    showHeaderFeedback(SAVED_TEXT, 3000);
     void saveHeroPicture({
       canvas,
       heroName: highlighted.name,
@@ -1773,6 +1782,12 @@ function emitBossCaughtBurst(x: number, y: number): void {
 // --- Render --------------------------------------------------------------
 
 function render(): void {
+  const now = performance.now();
+  if (now >= headerFeedbackUntil && queuedHeaderFeedback.length > 0) {
+    const next = queuedHeaderFeedback.shift()!;
+    headerFeedback = next.text;
+    headerFeedbackUntil = now + next.duration;
+  }
   const showCounts = state === "playing" || state === "intermission";
   if (kittenCountsEl.hidden === showCounts) { kittenCountsEl.hidden = !showCounts; updateResponsiveLayout(); }
   if (showCounts) {
@@ -1781,7 +1796,7 @@ function render(): void {
     if (kittenCountsEl.textContent !== label) { kittenCountsEl.textContent = label; updateResponsiveLayout(); }
   }
   const titleEl = document.getElementById("title");
-  const titleText = performance.now() < headerFeedbackUntil ? headerFeedback : "Super Kitties 🦸‍♀️";
+  const titleText = now < headerFeedbackUntil ? headerFeedback : "Super Kitties 🦸‍♀️";
   if (titleEl && titleEl.textContent !== titleText) titleEl.textContent = titleText;
   const smallTitle = document.getElementById("small-title");
   const smallStatus = document.getElementById("small-status");
