@@ -8,8 +8,8 @@ export const HERO_SPEECH_LINES: Readonly<Record<HeroId, string>> = {
   luna: "The moon is on our side!",
 };
 
-export const BUBBLE_FILL: "#fff4bd" = "#fff4bd";
-export const BUBBLE_EDGE: "#49366f" = "#49366f";
+export const BUBBLE_FILL: "#c8f7ff" = "#c8f7ff";
+export const BUBBLE_EDGE: "#005a70" = "#005a70";
 export const HERO_SPEECH_START_MS = 2400;
 export const HERO_SPEECH_END_MS = 5000;
 
@@ -41,4 +41,18 @@ export function getHeroSpeechBubble(
   const tailX = Math.max(x + 12, Math.min(x + width - 12, preferRight ? hero.x + 2 : hero.x - 2));
   const tailY = preferRight ? y + height : y + height;
   return { text, x, y, width, height, tailX, tailY };
+}
+
+export function separateHeroSpeechBubbles(bubbles: readonly HeroSpeechBubble[], canvas: { width: number; height: number }): HeroSpeechBubble[] {
+  const result = bubbles.map((bubble) => ({ ...bubble }));
+  if (result.length < 2) return result;
+  const [first, second] = result;
+  const overlaps = (a: HeroSpeechBubble, b: HeroSpeechBubble) =>
+    a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height + 8 && a.y + a.height + 8 > b.y;
+  if (!overlaps(first, second)) return result;
+  const belowY = first.y + first.height + 18;
+  const aboveY = first.y - second.height - 18;
+  const nextY = belowY + second.height + 8 <= canvas.height ? belowY : Math.max(0, aboveY);
+  result[1] = { ...second, y: Math.min(canvas.height - second.height - 8, nextY), tailY: Math.min(canvas.height - 8, Math.min(canvas.height - second.height - 8, nextY) + second.height) };
+  return result;
 }

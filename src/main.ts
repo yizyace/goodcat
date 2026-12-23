@@ -19,7 +19,7 @@ import { computeLayout } from "./layout";
 import { readHelpPreference, writeHelpPreference, shouldToggleHelp } from "./helpPreference";
 import { countKittens } from "./game/kittenCounts";
 import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } from "./game/lastKittenCue";
-import { BUBBLE_EDGE, BUBBLE_FILL, getHeroSpeechBubble, isHeroSpeechVisible } from "./extras/heroSpeech";
+import { BUBBLE_EDGE, BUBBLE_FILL, getHeroSpeechBubble, isHeroSpeechVisible, separateHeroSpeechBubbles } from "./extras/heroSpeech";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -2308,8 +2308,8 @@ function renderPlaying(): void {
   // Opening lines appear just after the level banner and use the pause-aware game clock.
   const speechElapsed = currentGameplayNow - playStartedAt;
   if (isHeroSpeechVisible(speechElapsed)) {
-    for (const player of players) {
-      const bubble = getHeroSpeechBubble({ id: player.character.id, x: player.x, y: player.y }, { width: W, height: H });
+    const bubbles = separateHeroSpeechBubbles(players.map((player) => getHeroSpeechBubble({ id: player.character.id, x: player.x, y: player.y }, { width: W, height: H })).filter((bubble) => bubble !== null), { width: W, height: H });
+    for (const bubble of bubbles) {
       if (!bubble) continue;
       ctx.save();
       ctx.font = "16px system-ui";

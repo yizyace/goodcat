@@ -8,6 +8,7 @@ import {
   getHeroSpeech,
   getHeroSpeechBubble,
   isHeroSpeechVisible,
+  separateHeroSpeechBubbles,
 } from "../src/extras/heroSpeech";
 
 const LINES = {
@@ -55,8 +56,8 @@ describe("hero speech words and colours", () => {
   });
 
   it("uses the shared bubble colours", () => {
-    expect(BUBBLE_FILL).toBe("#fff4bd");
-    expect(BUBBLE_EDGE).toBe("#49366f");
+    expect(BUBBLE_FILL).toBe("#c8f7ff");
+    expect(BUBBLE_EDGE).toBe("#005a70");
   });
 });
 
@@ -103,6 +104,15 @@ describe("hero speech bubble geometry", () => {
     const a = getHeroSpeechBubble({ id: "sparks", x: 300, y: 300 }, CANVAS)!;
     const b = getHeroSpeechBubble({ id: "sparks", x: 400, y: 350 }, CANVAS)!;
     expect([b.x - a.x, b.y - a.y, b.tailX - a.tailX, b.tailY - a.tailY]).toEqual([100, 50, 100, 50]);
+  });
+
+  it("separates two close heroes' speech bubbles", () => {
+    const first = getHeroSpeechBubble({ id: "sparks", x: 480, y: 320 }, CANVAS)!;
+    const second = getHeroSpeechBubble({ id: "ginny", x: 485, y: 322 }, CANVAS)!;
+    const [a, b] = separateHeroSpeechBubbles([first, second], CANVAS);
+    expect(b.y).toBeGreaterThan(a.y + a.height);
+    expect(a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y).toBe(false);
+    expect([a, b]).toEqual(expect.arrayContaining([expect.objectContaining({ text: LINES.sparks }), expect.objectContaining({ text: LINES.ginny })]));
   });
 
   it("is deterministic and leaves the hero and canvas unchanged", () => {
