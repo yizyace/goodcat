@@ -19,6 +19,7 @@ import { computeLayout } from "./layout";
 import { readHelpPreference, writeHelpPreference, shouldToggleHelp } from "./helpPreference";
 import { countKittens } from "./game/kittenCounts";
 import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } from "./game/lastKittenCue";
+import { LINE_INK, TITLE_GREETING_Y, getTitleGreeting } from "./extras/titleGreeting";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -2019,6 +2020,10 @@ function renderModeSelect(): void {
   ctx.fillStyle = "#ffd0e8";
   ctx.font = "bold 28px system-ui";
   ctx.fillText("Kitty Rescue!", W / 2, 150);
+
+  ctx.fillStyle = LINE_INK;
+  ctx.font = "bold 18px system-ui";
+  ctx.fillText(getTitleGreeting(new Date().getHours()), W / 2, TITLE_GREETING_Y);
 
   ctx.fillStyle = "#fff";
   ctx.font = "bold 22px system-ui";
