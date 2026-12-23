@@ -10,7 +10,7 @@ export type SaveTopScoresPictureOptions = {
   now?: Date;
   capture: (entries: readonly ScorePictureEntry[]) => HTMLCanvasElement;
   download: (canvas: HTMLCanvasElement, filename: string) => void;
-  onSaved: (filename: string) => void;
+  onSaved?: (filename: string) => void;
 };
 
 export function shouldSaveTopScoresPicture(
@@ -32,6 +32,6 @@ export function saveTopScoresPicture(options: SaveTopScoresPictureOptions): stri
   const filename = `${FILE_WORD}-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}.png`;
   const captured = options.capture(entries);
   options.download(captured, filename);
-  options.onSaved(filename);
+  options.onSaved?.(filename);
   return filename;
 }
