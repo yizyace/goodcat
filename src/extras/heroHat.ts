@@ -14,9 +14,13 @@ export const HAT_STORAGE_KEY = "goodcat.dressUp.v1";
 type Outfit = { cape?: unknown; hat?: unknown; [key: string]: unknown };
 type OutfitMap = Record<string, Outfit>;
 
+function defaultStorage(): Pick<Storage, "getItem" | "setItem"> | undefined {
+  try { return globalThis.localStorage; } catch { return undefined; }
+}
+
 function readOutfits(storage?: Pick<Storage, "getItem">): OutfitMap {
   try {
-    const value: unknown = JSON.parse(storage?.getItem(HAT_STORAGE_KEY) ?? "{}");
+    const value: unknown = JSON.parse((storage ?? defaultStorage())?.getItem(HAT_STORAGE_KEY) ?? "{}");
     return value !== null && typeof value === "object" && !Array.isArray(value) ? value as OutfitMap : {};
   } catch { return {}; }
 }
@@ -28,12 +32,13 @@ export function readHatIndex(player: DressUpPlayer, storage?: Pick<Storage, "get
 
 export function writeHatIndex(player: DressUpPlayer, index: number, storage?: Pick<Storage, "getItem" | "setItem">): void {
   try {
-    if (!storage) return;
-    const outfits = readOutfits(storage);
+    const target = storage ?? defaultStorage();
+    if (!target) return;
+    const outfits = readOutfits(target);
     const key = String(player);
     const existing = outfits[key];
     outfits[key] = existing && typeof existing === "object" && !Array.isArray(existing) ? { ...existing, hat: Number.isInteger(index) && index >= 0 && index <= 3 ? index : 0 } : { hat: Number.isInteger(index) && index >= 0 && index <= 3 ? index : 0 };
-    storage.setItem(HAT_STORAGE_KEY, JSON.stringify(outfits));
+    target.setItem(HAT_STORAGE_KEY, JSON.stringify(outfits));
   } catch { /* Storage may be blocked or full. */ }
 }
 
