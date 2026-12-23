@@ -30,7 +30,7 @@ describe("first kitten sticker", () => {
     expect(FIRST_KITTEN_STICKER_KEY).toBe(KEY);
     expect(FIRST_KITTEN_STICKER_NAME).toBe("Rescue Star");
     expect(FIRST_KITTEN_STICKER_MESSAGE).toBe("New sticker: Rescue Star");
-    expect(FIRST_KITTEN_STICKER_INK).toBe("#172033");
+    expect(FIRST_KITTEN_STICKER_INK).toBe("#ffffff");
     expect(FIRST_KITTEN_STICKER_TEXT).toBe("18px");
     expect(FIRST_KITTEN_STICKER_DURATION_MS).toBe(4000);
   });

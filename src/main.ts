@@ -225,6 +225,7 @@ const highContrast = createHighContrastPreference();
 let headerFeedback = "";
 let headerFeedbackUntil = 0;
 let stickerMessageUntil = 0;
+let stickerMessagePending = false;
 let muted = readSoundMutedPreference();
 let volumeLevels = readAudioVolumeLevels();
 let volumeFeedback = "";
@@ -883,9 +884,15 @@ function showFirstKittenSticker(now: number): void {
     return;
   }
   if (!awardFirstKittenSticker(storage)) return;
+  stickerMessagePending = true;
+  if (now >= headerFeedbackUntil) showPendingStickerMessage(now);
+}
+
+function showPendingStickerMessage(now: number): void {
+  if (!stickerMessagePending) return;
+  stickerMessagePending = false;
   headerFeedback = FIRST_KITTEN_STICKER_MESSAGE;
   stickerMessageUntil = now + FIRST_KITTEN_STICKER_DURATION_MS;
-  headerFeedbackUntil = Number.POSITIVE_INFINITY;
 }
 
 function checkLevelComplete(): void {
@@ -1770,6 +1777,8 @@ function emitBossCaughtBurst(x: number, y: number): void {
 // --- Render --------------------------------------------------------------
 
 function render(): void {
+  const now = gameplayNow();
+  if (stickerMessagePending && now >= headerFeedbackUntil) showPendingStickerMessage(now);
   const showCounts = state === "playing" || state === "intermission";
   if (kittenCountsEl.hidden === showCounts) { kittenCountsEl.hidden = !showCounts; updateResponsiveLayout(); }
   if (showCounts) {
@@ -1778,10 +1787,10 @@ function render(): void {
     if (kittenCountsEl.textContent !== label) { kittenCountsEl.textContent = label; updateResponsiveLayout(); }
   }
   const titleEl = document.getElementById("title");
-  const stickerVisible = gameplayNow() < stickerMessageUntil;
+  const stickerVisible = now < stickerMessageUntil;
   const titleText = stickerVisible
     ? FIRST_KITTEN_STICKER_MESSAGE
-    : performance.now() < headerFeedbackUntil ? headerFeedback : "Super Kitties 🦸‍♀️";
+    : now < headerFeedbackUntil ? headerFeedback : "Super Kitties 🦸‍♀️";
   if (titleEl && titleEl.textContent !== titleText) titleEl.textContent = titleText;
   if (stickerVisible && titleEl) {
     titleEl.style.color = FIRST_KITTEN_STICKER_INK;
