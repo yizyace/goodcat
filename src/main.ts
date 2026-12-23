@@ -3010,8 +3010,12 @@ function drawKittenName(name: string, kitten: Kitten): void {
   ctx.textBaseline = "middle";
   const width = ctx.measureText(name).width + 16;
   const height = 24;
-  const left = kitten.x - width / 2;
-  const top = y - height / 2;
+  const left = Math.max(0, Math.min(kitten.x - width / 2, W - width));
+  const top = y - height / 2 < 0
+    ? Math.max(0, kitten.y + bob + 18 - height / 2)
+    : Math.min(y - height / 2, H - height);
+  const labelX = left + width / 2;
+  const labelY = top + height / 2;
   const radius = 7;
   ctx.beginPath();
   ctx.roundRect(left, top, width, height, radius);
@@ -3021,7 +3025,7 @@ function drawKittenName(name: string, kitten: Kitten): void {
   ctx.lineWidth = 2;
   ctx.stroke();
   ctx.fillStyle = "#172033";
-  ctx.fillText(name, kitten.x, y);
+  ctx.fillText(name, labelX, labelY);
   ctx.restore();
 }
 
