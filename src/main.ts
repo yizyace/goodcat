@@ -464,7 +464,8 @@ window.addEventListener("keydown", (e) => {
   }
   const k = e.key.toLowerCase();
   if (k === "b") {
-    if (!editing && state === "playing" && !pauseController.paused && pauseController.countdown === null && !fpsKeyHeld) {
+    const modified = e.ctrlKey || e.metaKey || e.altKey || e.shiftKey;
+    if (!editing && !modified && !e.repeat && state === "playing" && !pauseController.paused && pauseController.countdown === null && !fpsKeyHeld) {
       fpsKeyHeld = true;
       fpsVisible = !fpsVisible;
       e.preventDefault();
@@ -532,6 +533,7 @@ window.addEventListener("keyup", (e) => {
   keys.delete(k); volumeKeysHeld.delete(k); pauseController.handleKeyUp(e);
 });
 window.addEventListener("blur", () => {
+  fpsKeyHeld = false;
   volumeKeysHeld.clear();
   if (state !== "playing") return;
   pauseController.handleBlur();
@@ -3503,10 +3505,13 @@ function frame(timestamp: number): void {
   render();
   if (fpsVisible) {
     ctx.save();
-    ctx.font = "12px sans-serif";
+    ctx.font = "bold 14px sans-serif";
     ctx.textAlign = "right";
     ctx.textBaseline = "top";
-    ctx.fillStyle = "rgba(0, 0, 0, 0.65)";
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(20, 12, 32, 0.95)";
+    ctx.fillStyle = "#fff";
+    ctx.strokeText(`${fpsValue} FPS`, W - 10, 10);
     ctx.fillText(`${fpsValue} FPS`, W - 10, 10);
     ctx.restore();
   }

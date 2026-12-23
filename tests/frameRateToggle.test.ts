@@ -96,7 +96,11 @@ async function boot() {
       run(time);
     }
   }
-  function send(type: "keydown" | "keyup", key: string, extra: Record<string, unknown> = {}) {
+  function send(type: "keydown" | "keyup" | "blur", key: string, extra: Record<string, unknown> = {}) {
+    if (type === "blur") {
+      listeners.blur.forEach((fn) => fn({}));
+      return { defaultPrevented: false };
+    }
     const event = {
       key, repeat: false, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false,
       target: null as unknown, defaultPrevented: false,
@@ -180,6 +184,25 @@ describe("frame rate display (B)", () => {
   it("consumes the B key", async () => {
     const game = await playing();
     expect(game.send("keydown", "b").defaultPrevented).toBe(true);
+  });
+
+  it.each([
+    { ctrlKey: true }, { metaKey: true }, { altKey: true }, { shiftKey: true },
+  ])("ignores modified B shortcuts (%o)", async (modifiers) => {
+    const game = await playing();
+    const event = game.send("keydown", "b", modifiers);
+    expect(event.defaultPrevented).toBe(false);
+    expect(game.shown()).toBe(false);
+  });
+
+  it("rearms B after blur loses its keyup", async () => {
+    const game = await playing();
+    game.send("keydown", "b");
+    expect(game.shown()).toBe(true);
+    game.send("blur", "");
+    game.press("p");
+    game.press("b");
+    expect(game.shown()).toBe(false);
   });
 
   it("toggles once while the key is held, until released and pressed again", async () => {
