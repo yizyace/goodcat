@@ -1,5 +1,5 @@
 export const LIFETIME_RESCUES_STORAGE_KEY = "goodcat.homeSafe";
-export const LIFETIME_RESCUES_INK = "#a8f5d0";
+export const LIFETIME_RESCUES_INK = "#ffdc75";
 export const LIFETIME_RESCUES_Y = 484;
 
 type ReadStorage = Pick<Storage, "getItem">;

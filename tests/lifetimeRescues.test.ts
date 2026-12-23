@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const KEY = "goodcat.homeSafe";
-const INK = "#a8f5d0";
+const INK = "#ffdc75";
 const ROW = 484;
 const HERO_KEY = "goodcat.lastHero.player1";
 const LINE = /^Kittens home safe: /;
