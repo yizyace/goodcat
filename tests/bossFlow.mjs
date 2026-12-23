@@ -1,5 +1,5 @@
 // Run from the project root with node tests/bossFlow.mjs (set CHROME_PATH on Linux).
-import { buildSync } from "esbuild";
+import { build } from "vite";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -10,7 +10,15 @@ import assert from "node:assert/strict";
 function scenario() {
   const el = id => document.getElementById(id);
   const check = (ok, message) => { if (!ok) throw new Error(message); };
-  const tick = (ms = 0) => frame(wall += ms);
+  const tick = (ms = 0) => {
+    const end = wall + ms;
+    while (timers.length && timers[0].at <= end) {
+      const timer = timers.shift();
+      wall = timer.at;
+      timer.callback();
+    }
+    frame(wall = end);
+  };
   function press(key) {
     window.dispatchEvent(new KeyboardEvent("keydown", { key }));
     tick();
@@ -52,7 +60,10 @@ function scenario() {
   press(String(count));
   press(" ");
   absent("character-select");
-  for (let i = 0; i < count; i++) press("Enter");
+  for (let i = 0; i < count; i++) {
+    absent("character-select");
+    press("Enter");
+  }
   check(players.length === count, "player count");
   status("0/3 · Ready");
   check(el("rescue-counts").textContent === "Rescued: 0 · Remaining: 6", "initial totals");
@@ -95,19 +106,27 @@ function scenario() {
   contact(0);
   status("3/3 · Caught");
   check(state === "playing" && kittens.some(k => !k.saved), "early level end");
-  for (const k of kittens) {
-    if (!k.saved) {
+  function rescueRemaining() {
+    for (const k of kittens) {
+      if (k.saved) continue;
       check(state === "playing", "ended before final kitten");
-      catchKitten(k);
+      Object.assign(players[0], { x: k.x, y: k.y });
+      tick();
+      check(k.saved, "missed kitten on level " + level);
     }
+    tick();
   }
-  tick();
-  absent("intermission");
+  function nextLevel(expected) {
+    absent("intermission");
+    tick(2499);
+    absent("intermission");
+    tick(1);
+    check(level === expected && state === "playing", "expected level " + expected);
+    status("0/3 · Ready");
+  }
+  rescueRemaining();
   check(el("rescue-counts").textContent === "Rescued: 6 · Remaining: 0", "final totals");
-  advanceLevel();
-  tick();
-  check(level === 2, "next level");
-  status("0/3 · Ready");
+  nextLevel(2);
   contact(0);
   status("1/3 · Shielded 5 seconds");
   press("p");
@@ -115,32 +134,67 @@ function scenario() {
   press("Enter");
   check(level === 1 && pauseController.paused, "restart");
   status("0/3 · Ready");
+  press("c");
+  tick(3000);
+  check(!pauseController.paused, "resume after restart");
+  status("0/3 · Ready");
+  press("p");
   press("t");
   press("Enter");
   absent("mode-select");
-  startGame();
-  tick();
+  press(String(count));
+  press(" ");
+  for (let i = 0; i < count; i++) press("Enter");
   status("0/3 · Ready");
-  beginScoreEntry();
-  tick();
+  for (let n = 1; n <= 7; n++) {
+    contact(0);
+    tick(5000);
+    contact(0);
+    tick(5000);
+    contact(0);
+    status("3/3 · Caught");
+    rescueRemaining();
+    if (n < 7) nextLevel(n + 1);
+  }
+  tick(1799);
+  check(state === "playing", "early score entry");
+  tick(1);
   absent("score-entry");
 }
 
 const html = readFileSync("index.html", "utf8");
-const main = readFileSync("src/main.ts", "utf8");
+
 const chrome = process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 mkdirSync("tmp", { recursive: true });
 const dir = mkdtempSync("tmp/boss-");
 try {
-  const script = buildSync({
-    stdin: { contents: main + "\n(" + scenario.toString() + ")()", loader: "ts", resolveDir: process.cwd() + "/src" },
-    loader: { ".mp3": "empty" }, bundle: true, write: false,
-  }).outputFiles[0].text;
+  const result = await build({
+    configFile: false,
+    logLevel: "error",
+    plugins: [{
+      name: "boss-flow",
+      transform(code, id) {
+        if (id.endsWith("/src/main.ts")) return code + "\n(" + scenario.toString() + ")()";
+      },
+    }],
+    build: {
+      write: false, minify: false,
+      rollupOptions: { input: "src/main.ts", output: { format: "iife" } },
+    },
+  });
+  const script = result.output[0].code;
   for (const [width, height] of [[1280, 800], [390, 844], [568, 320]]) {
     for (const count of [1, 2]) {
+      if (process.argv[2] && process.argv[2] !== width + "x" + height) continue;
+      if (process.argv[3] && Number(process.argv[3]) !== count) continue;
       const child = html.replace(/<script type="module".*?<\/script>/, () => `<script>
         let wall = 1000, count = ${count}, seed = 6;
         Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+        const timers = [];
+        window.setTimeout = (callback, delay = 0) => {
+          timers.push({ callback, at: wall + delay });
+          timers.sort((a, b) => a.at - b.at);
+        };
         performance.now = () => wall;
         window.requestAnimationFrame = () => 0;
         localStorage.clear();
