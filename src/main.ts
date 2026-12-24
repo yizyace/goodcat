@@ -45,6 +45,7 @@ import { drawStickerAlbum, readEarnedStickers, type StorageLike } from "./extras
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
 const scoreEl = document.getElementById("score")!;
+const lastKittenStatus = document.getElementById("last-kitten-status")!;
 function resetCurrentLiveScore(): void {
   resetLiveScore({
     get score() { return score; },
@@ -317,6 +318,9 @@ const players: Hero[] = [];
 let pawPrintState: PawPrintState = createPawPrintState();
 const kittens: Kitten[] = [];
 let lastKittenCue = createLastKittenCueState();
+let lastAnnouncedCueDirection: CueDirection | null = null;
+let pendingCueDirection: CueDirection | null = null;
+let lastCueAnnouncementAt = Number.NEGATIVE_INFINITY;
 let kittenSpeech = createKittenSpeechState();
 let nextKittenId = 1;
 const particles: Particle[] = [];
@@ -1963,6 +1967,7 @@ function emitBossCaughtBurst(x: number, y: number): void {
 // --- Render --------------------------------------------------------------
 
 function render(): void {
+  if (state !== "playing" && state !== "intermission") clearLastKittenAnnouncement();
   const now = performance.now();
   if (now >= headerFeedbackUntil) shownHeaderMessage = null;
   if (now >= headerFeedbackUntil && queuedHeaderFeedback.length > 0) {
@@ -2516,7 +2521,10 @@ function renderCharSelect(): void {
 }
 
 function renderPlaying(): void {
-  if (state !== "playing") lastKittenCue = createLastKittenCueState();
+  if (state !== "playing") {
+    lastKittenCue = createLastKittenCueState();
+    clearLastKittenAnnouncement();
+  }
   const currentGameplayNow = gameplayNow();
   const gameplayDelta = Math.max(0, currentGameplayNow - lastCueGameplayNow);
   lastCueGameplayNow = currentGameplayNow;
@@ -2528,6 +2536,7 @@ function renderPlaying(): void {
     kittens: kittens.map(kitten => ({ id: `k${kitten.id}`, position: { x: kitten.x, y: kitten.y }, saved: kitten.saved })),
   });
   lastKittenCue = cue.state;
+  updateLastKittenAnnouncement(cue.visible ? cue.direction : null, currentGameplayNow);
   const speech = advanceKittenSpeech(kittenSpeech, {
     active: state === "playing",
     paused: pauseController.paused,
@@ -2724,6 +2733,48 @@ function renderPlaying(): void {
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   ctx.fillText(`Level ${level}${isNight ? " 🌙" : " ☀️"}`, W / 2, 8);
+}
+
+const CUE_DIRECTION_LABELS: Record<CueDirection, string> = {
+  "up": "up",
+  "up-right": "up and right",
+  "right": "right",
+  "down-right": "down and right",
+  "down": "down",
+  "down-left": "down and left",
+  "left": "left",
+  "up-left": "up and left",
+};
+
+function clearLastKittenAnnouncement(): void {
+  lastKittenStatus.textContent = "";
+  lastAnnouncedCueDirection = null;
+  pendingCueDirection = null;
+  lastCueAnnouncementAt = Number.NEGATIVE_INFINITY;
+}
+
+function updateLastKittenAnnouncement(direction: CueDirection | null, now: number): void {
+  if (!direction) {
+    clearLastKittenAnnouncement();
+    return;
+  }
+  if (lastAnnouncedCueDirection === null) {
+    announceLastKittenDirection(direction, now);
+    return;
+  }
+  if (direction === lastAnnouncedCueDirection) {
+    pendingCueDirection = null;
+    return;
+  }
+  pendingCueDirection = direction;
+  if (now - lastCueAnnouncementAt >= 2000) announceLastKittenDirection(pendingCueDirection, now);
+}
+
+function announceLastKittenDirection(direction: CueDirection, now: number): void {
+  lastAnnouncedCueDirection = direction;
+  pendingCueDirection = null;
+  lastCueAnnouncementAt = now;
+  lastKittenStatus.textContent = `Last kitten: ${CUE_DIRECTION_LABELS[direction]}`;
 }
 
 // --- Drawing helpers -----------------------------------------------------
