@@ -19,6 +19,7 @@ import { computeLayout } from "./layout";
 import { readHelpPreference, writeHelpPreference, shouldToggleHelp } from "./helpPreference";
 import { countKittens } from "./game/kittenCounts";
 import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } from "./game/lastKittenCue";
+import { isKittenNameVisible, KITTEN_NAMES } from "./extras/kittenNames";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -2203,7 +2204,13 @@ function renderPlaying(): void {
     if (p.lockedTarget) drawGravityBeam(p, p.lockedTarget);
   }
 
-  for (const k of kittens) drawKitten(k);
+  for (let index = 0; index < kittens.length; index++) {
+    const kitten = kittens[index];
+    drawKitten(kitten);
+    if (!kitten.saved && isKittenNameVisible(kitten, players)) {
+      drawKittenName(KITTEN_NAMES[index] ?? KITTEN_NAMES[index % KITTEN_NAMES.length], kitten);
+    }
+  }
 
   // Cat Burglar sits between kittens and heroes so heroes can render over him.
   if (boss) drawBoss(boss);
@@ -2991,6 +2998,34 @@ function drawKitten(k: Kitten): void {
   ctx.save();
   ctx.translate(k.x + 18, k.y - 28 + (motionPreference === "full" ? Math.sin(k.wiggle * 1.2) * 2 : 0));
   drawHeart(0, 0, 0, 0.55, "#ff7ab8");
+  ctx.restore();
+}
+
+function drawKittenName(name: string, kitten: Kitten): void {
+  const bob = motionPreference === "full" ? Math.sin(kitten.wiggle) * 2 : 0;
+  const y = kitten.y + bob - 34;
+  ctx.save();
+  ctx.font = "16px system-ui";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const width = ctx.measureText(name).width + 16;
+  const height = 24;
+  const left = Math.max(0, Math.min(kitten.x - width / 2, W - width));
+  const top = y - height / 2 < 0
+    ? Math.max(0, kitten.y + bob + 18 - height / 2)
+    : Math.min(y - height / 2, H - height);
+  const labelX = left + width / 2;
+  const labelY = top + height / 2;
+  const radius = 7;
+  ctx.beginPath();
+  ctx.roundRect(left, top, width, height, radius);
+  ctx.fillStyle = "#fff4bd";
+  ctx.fill();
+  ctx.strokeStyle = "#49366f";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = "#172033";
+  ctx.fillText(name, labelX, labelY);
   ctx.restore();
 }
 
