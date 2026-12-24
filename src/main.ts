@@ -638,13 +638,14 @@ function clearJust(): void {
   justPressed.clear();
 }
 
-function inputForControls(c: Controls): Vec {
+function inputForControls(controls: Controls | readonly Controls[]): Vec {
+  const controlSets: readonly Controls[] = Array.isArray(controls) ? controls : [controls as Controls];
   let dx = 0;
   let dy = 0;
-  if (c.up.some((k) => keys.has(k))) dy -= 1;
-  if (c.down.some((k) => keys.has(k))) dy += 1;
-  if (c.left.some((k) => keys.has(k))) dx -= 1;
-  if (c.right.some((k) => keys.has(k))) dx += 1;
+  if (controlSets.some((c) => c.up.some((k) => keys.has(k)))) dy -= 1;
+  if (controlSets.some((c) => c.down.some((k) => keys.has(k)))) dy += 1;
+  if (controlSets.some((c) => c.left.some((k) => keys.has(k)))) dx -= 1;
+  if (controlSets.some((c) => c.right.some((k) => keys.has(k)))) dx += 1;
   if (dx !== 0 && dy !== 0) {
     dx *= Math.SQRT1_2;
     dy *= Math.SQRT1_2;
@@ -1320,7 +1321,8 @@ function updatePlaying(): void {
   trySpawnPowerUp(now);
 
   for (const p of players) {
-    const want = inputForControls(p.controls);
+    const controls = players.length === 1 ? [ARROW_CONTROLS, WASD_CONTROLS] : [p.controls];
+    const want = inputForControls(controls);
     const speed = HERO_SPEED * heroSpeedMultiplier(p);
     p.vx += (want.x * speed - p.vx) * 0.35;
     p.vy += (want.y * speed - p.vy) * 0.35;
