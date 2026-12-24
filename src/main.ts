@@ -22,6 +22,7 @@ import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } fro
 import { isKittenNameVisible, KITTEN_NAMES } from "./extras/kittenNames";
 import { formatLevelBanner } from "./extras/levelNames";
 import { BUBBLE_EDGE, BUBBLE_FILL, getHeroSpeechBubble, isHeroSpeechVisible, separateHeroSpeechBubbles } from "./extras/heroSpeech";
+import { advanceKittenSpeech, createKittenSpeechState, KITTEN_SPEECH_EDGE, KITTEN_SPEECH_FILL, KITTEN_SPEECH_INK } from "./game/kittenSpeech";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -264,6 +265,7 @@ let p2Char: Character | null = null;
 const players: Hero[] = [];
 const kittens: Kitten[] = [];
 let lastKittenCue = createLastKittenCueState();
+let kittenSpeech = createKittenSpeechState();
 let nextKittenId = 1;
 const particles: Particle[] = [];
 
@@ -816,6 +818,7 @@ function startGame(restartPaused = false): void {
   state = "playing";
   playStartedAt = gameplayNow();
   lastKittenCue = createLastKittenCueState();
+  kittenSpeech = createKittenSpeechState();
   syncGameplayHelpVisibility();
   if (restartPaused) pauseController.setPaused(true);
 }
@@ -892,6 +895,7 @@ function checkLevelComplete(): void {
   } else {
     intermissionEndsAt = gameplayNow() + INTERMISSION_MS;
     state = "intermission";
+    kittenSpeech = createKittenSpeechState();
     syncGameplayHelpVisibility();
     setTimeout(advanceLevel, INTERMISSION_MS);
   }
@@ -1524,6 +1528,7 @@ function advanceLevel(): void {
   // Auto-spawn one fresh power-up the moment the level begins.
   nextPowerUpSpawnTime = gameplayNow();
   state = "playing";
+  kittenSpeech = createKittenSpeechState();
   syncGameplayHelpVisibility();
 }
 
@@ -2011,6 +2016,41 @@ function roundRect(x: number, y: number, w: number, h: number, r: number): void 
   ctx.closePath();
 }
 
+function drawKittenSpeech(kitten: Kitten, line: string): void {
+  ctx.save();
+  ctx.font = "bold 16px system-ui";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const width = Math.max(92, ctx.measureText(line).width + 24);
+  const height = 34;
+  const left = Math.max(10, Math.min(W - 10 - width, kitten.x - width / 2));
+  const above = kitten.y - 42 - height;
+  const top = above >= 10 ? above : Math.min(H - 10 - height - 9, kitten.y + 32);
+  roundRect(left, top, width, height, 10);
+  ctx.fillStyle = KITTEN_SPEECH_FILL;
+  ctx.strokeStyle = KITTEN_SPEECH_EDGE;
+  ctx.lineWidth = 2;
+  ctx.fill();
+  ctx.stroke();
+  const tailX = Math.max(left + 15, Math.min(left + width - 15, kitten.x));
+  ctx.beginPath();
+  if (above >= 10) {
+    ctx.moveTo(tailX - 6, top + height - 1);
+    ctx.lineTo(tailX, top + height + 8);
+    ctx.lineTo(tailX + 6, top + height - 1);
+  } else {
+    ctx.moveTo(tailX - 6, top + 1);
+    ctx.lineTo(tailX, top - 8);
+    ctx.lineTo(tailX + 6, top + 1);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = KITTEN_SPEECH_INK;
+  ctx.fillText(line, left + width / 2, top + height / 2);
+  ctx.restore();
+}
+
 function renderModeSelect(): void {
   drawTitleBackground();
   if (guideOpen) { drawKeyboardGuide(); return; }
@@ -2184,6 +2224,14 @@ function renderPlaying(): void {
     kittens: kittens.map(kitten => ({ id: `k${kitten.id}`, position: { x: kitten.x, y: kitten.y }, saved: kitten.saved })),
   });
   lastKittenCue = cue.state;
+  const speech = advanceKittenSpeech(kittenSpeech, {
+    active: state === "playing",
+    paused: pauseController.paused,
+    deltaMs: gameplayDelta,
+    kittens: kittens.map(kitten => ({ id: String(kitten.id), x: kitten.x, y: kitten.y, saved: kitten.saved })),
+    players: players.map(player => ({ x: player.x, y: player.y })),
+  });
+  kittenSpeech = speech.state;
   ctx.fillStyle = isNight ? "#16093a" : "#cfeeff";
   ctx.fillRect(0, 0, W, H);
   drawCity();
@@ -2231,6 +2279,10 @@ function renderPlaying(): void {
 
   for (const pr of particles) drawParticle(pr);
   for (const fs of floatingScores) drawFloatingScore(fs);
+  if (speech.visible && speech.line) {
+    const kitten = kittens.find(candidate => String(candidate.id) === speech.kittenId && !candidate.saved);
+    if (kitten) drawKittenSpeech(kitten, speech.line);
+  }
 
   if (mode === 2) {
     const drawnGroups: Array<{ x: number; y: number; width: number; height: number }> = [];
