@@ -3,6 +3,13 @@ import { CHARACTERS } from "../src/gameplay";
 import { getHeroPowerDescriptionById } from "../src/heroPowerDescription";
 import { GUIDE_LABELS } from "../src/keyboardGuide";
 
+const SETTINGS_GUIDE_ROWS = new Set([
+  "M mute/unmute · V high contrast",
+  "J/K music −/+10 · U/I effects −/+10",
+  "F low flash · H hints in active play",
+  "Reduced motion follows your system",
+]);
+
 async function bootGuide() {
   vi.resetModules();
   const listeners: Record<string, ((event: any) => void)[]> = {};
@@ -95,6 +102,9 @@ describe("Heroes guide canvas", () => {
         if (section === 0 && heroText(row.text)) {
           expect(bounds.top).toBeGreaterThanOrEqual(body.y);
           expect(bounds.bottom).toBeLessThanOrEqual(body.y + body.height);
+        } else if (section === 2 && SETTINGS_GUIDE_ROWS.has(row.text)) {
+          expect(bounds.top, row.text).toBeGreaterThanOrEqual(body.y);
+          expect(bounds.bottom, row.text).toBeLessThanOrEqual(body.y + body.height);
         } else {
           expect(bounds.bottom <= body.y || bounds.top >= body.y + body.height, row.text).toBe(true);
         }
