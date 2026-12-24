@@ -723,7 +723,7 @@ function pauseThemeMusic(): void {
   themeMusic?.pause();
 }
 function resumeThemeMusic(): void {
-  if (!themeMusic || muted) return;
+  if (!themeMusic) return;
   // .play() resumes from paused position because we never set currentTime.
   themeMusic.play().catch(() => {});
 }
