@@ -3,6 +3,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CHARACTERS } from "../src/gameplay";
 import { getHeroPowerDescriptionById } from "../src/heroPowerDescription";
+import { HELP_STORAGE_KEY } from "../src/helpPreference";
+import indexHtml from "../index.html?raw";
 
 const P1_KEY = "goodcat.lastHero.player1";
 const P2_KEY = "goodcat.lastHero.player2";
@@ -129,6 +131,13 @@ async function boot(storage: StorageMode) {
     press,
     highlighted,
     picking,
+    /** The bottom gameplay hint row of the page. */
+    help: () => elements.get("help") as { hidden: boolean; textContent: string },
+    /** Which screen the latest frame drew. */
+    screen(): "title" | "picker" | "other" {
+      if (drawn.includes("How many players?")) return "title";
+      return CHARACTERS.some((c) => drawn.includes(getHeroPowerDescriptionById(c.id as HeroId))) ? "picker" : "other";
+    },
     open(players: 1 | 2) { press(String(players)); press("Enter"); },
     /** Leave a running game for the title screen. */
     quit() { press("Escape"); },
@@ -308,5 +317,74 @@ describe("unchanged behavior without usable memory", () => {
     expect(game.highlighted()).toBe("bitsy");
     game.press("Enter");
     expect(game.highlighted()).toBe("luna");
+  });
+});
+
+describe.each([1, 2] as const)("gameplay hint row across screens (%i player)", (players) => {
+  /** Title to running game, confirming each player's highlighted hero. */
+  async function startGame() {
+    const storage = memoryStorage();
+    const game = await boot(storage);
+    function play() {
+      game.open(players);
+      expect(game.screen()).toBe("picker");
+      for (let i = 0; i < players; i++) game.press("Enter");
+      expect(game.screen()).toBe("other");
+    }
+    expect(game.screen()).toBe("title");
+    expect(game.help().hidden).toBe(false);
+    play();
+    expect(game.help().hidden).toBe(false);
+    game.press("h");
+    expect(game.help().hidden).toBe(true);
+    expect(storage.data.get(HELP_STORAGE_KEY)).toBe("false");
+    return { game, storage, play };
+  }
+
+  it("shows the row after Escape and on hero selection, then hides it again in the next game", async () => {
+    const { game, storage, play } = await startGame();
+
+    game.press("Escape");
+    expect(game.screen()).toBe("title");
+    expect(game.help().hidden).toBe(false);
+
+    game.open(players);
+    expect(game.screen()).toBe("picker");
+    expect(game.help().hidden).toBe(false);
+    // Leaving the picker, one player at a time, keeps the row visible too.
+    game.press("Escape");
+    expect(game.screen()).toBe("title");
+    expect(game.help().hidden).toBe(false);
+
+    play();
+    expect(game.help().hidden).toBe(true);
+    expect(storage.data.get(HELP_STORAGE_KEY)).toBe("false");
+    game.press("h");
+    expect(game.help().hidden).toBe(false);
+    expect(storage.data.get(HELP_STORAGE_KEY)).toBe("true");
+    game.press("h");
+    expect(game.help().hidden).toBe(true);
+  });
+
+  it("still shows the row after returning to the title with T", async () => {
+    const { game, storage, play } = await startGame();
+
+    game.press("p");
+    expect(game.help().hidden).toBe(false);
+    game.press("t");
+    expect(game.screen()).toBe("other");
+    game.press("Enter");
+    expect(game.screen()).toBe("title");
+    expect(game.help().hidden).toBe(false);
+    expect(storage.data.get(HELP_STORAGE_KEY)).toBe("false");
+
+    play();
+    expect(game.help().hidden).toBe(true);
+  });
+});
+
+describe("gameplay hint row content", () => {
+  it("keeps its text", () => {
+    expect(indexHtml).toContain('<div id="help">P1: Arrows · P2: WASD · Save the kittens together!</div>');
   });
 });

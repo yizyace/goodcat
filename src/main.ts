@@ -1306,6 +1306,7 @@ function updatePlaying(): void {
     resetCurrentLiveScore();
     resumeThemeMusic();
     enterModeSelect();
+    syncGameplayHelpVisibility();
     return;
   }
 
