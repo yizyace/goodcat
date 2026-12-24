@@ -2,6 +2,7 @@
 // 1- or 2-player canvas game. Pick a hero, chase the wandering kittens, save them all.
 import { ARROW_CONTROLS, CHARACTERS, createGameplayClock, expireMoonlightPower, GAMEPLAY_TIMING, rescueKittensInRadius, selectCharacter, WASD_CONTROLS, type Character, type Controls } from "./gameplay";
 import { addLifetimeRescues, LIFETIME_RESCUES_INK, LIFETIME_RESCUES_Y, readLifetimeRescues } from "./extras/lifetimeRescues";
+import { awardFirstKittenSticker, FIRST_KITTEN_STICKER_DURATION_MS, FIRST_KITTEN_STICKER_INK, FIRST_KITTEN_STICKER_MESSAGE, FIRST_KITTEN_STICKER_TEXT } from "./extras/firstKittenSticker";
 import { createPauseController } from "./game/pause";
 import { handleGuideKey } from "./keyboardGuide";
 import { getSelectionMovementHint } from "./selectionMovementHint";
@@ -244,7 +245,21 @@ const lowFlash = createLowFlashPreference();
 const highContrast = createHighContrastPreference();
 let headerFeedback = "";
 let headerFeedbackUntil = 0;
-let queuedHeaderFeedback: Array<{ text: string; duration: number }> = [];
+type HeaderMessage = { text: string; duration: number; look: { ink?: string; size?: string } };
+let shownHeaderMessage: HeaderMessage | null = null;
+let queuedHeaderFeedback: HeaderMessage[] = [];
+/** Pictures and stickers wait for their turn. */
+function queueHeaderFeedback(text: string, duration: number, look: HeaderMessage["look"] = {}): void {
+  queuedHeaderFeedback.push({ text, duration, look });
+}
+/** Settings answer at once. A message they interrupt comes back for the rest of its time. */
+function showSettingFeedback(text: string, duration: number): void {
+  const now = performance.now();
+  if (shownHeaderMessage && now < headerFeedbackUntil) queuedHeaderFeedback.unshift({ ...shownHeaderMessage, duration: headerFeedbackUntil - now });
+  shownHeaderMessage = null;
+  headerFeedback = text;
+  headerFeedbackUntil = now + duration;
+}
 let muted = readSoundMutedPreference();
 let volumeLevels = readAudioVolumeLevels();
 let volumeFeedback = "";
@@ -492,14 +507,12 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault(); return;
   }
   if (highContrast.toggle(preferenceScreen, e)) {
-    headerFeedback = `High Contrast ${highContrast.enabled ? "On" : "Off"}`;
-    headerFeedbackUntil = performance.now() + 1800;
+    showSettingFeedback(`High Contrast ${highContrast.enabled ? "On" : "Off"}`, 1800);
     if (state === "mode-select" && !themeMusic) ensureThemeMusic();
     e.preventDefault(); return;
   }
   if (lowFlash.toggle(preferenceScreen, e)) {
-    headerFeedback = `Low Flash ${lowFlash.enabled ? "On" : "Off"}`;
-    headerFeedbackUntil = performance.now() + 1800;
+    showSettingFeedback(`Low Flash ${lowFlash.enabled ? "On" : "Off"}`, 1800);
     if (state === "mode-select" && !themeMusic) ensureThemeMusic();
     e.preventDefault(); return;
   }
@@ -543,7 +556,7 @@ window.addEventListener("keydown", (e) => {
       updateAudioLevels();
       volumeFeedback = `${channel === "music" ? "Music" : "Effects"} ${volumeLevels[channel]}%`;
       volumeFeedbackUntil = performance.now() + 1400;
-      headerFeedback = volumeFeedback; headerFeedbackUntil = volumeFeedbackUntil;
+      showSettingFeedback(volumeFeedback, 1400);
     }
     if (state === "mode-select" && !themeMusic) ensureThemeMusic();
     e.preventDefault(); return;
@@ -955,10 +968,22 @@ function catchKitten(k: Kitten): void {
   k.saved = true;
   addLifetimeRescues(1, safeLifetimeRescueStorage());
   const now = gameplayNow();
+  showFirstKittenSticker();
   awardPoints(pointsForKitten(k, now), k.x, k.y);
   rescueChime();
   emitRescueBurst(k.x, k.y);
   checkLevelComplete();
+}
+
+function showFirstKittenSticker(): void {
+  let storage: Storage;
+  try {
+    storage = window.localStorage;
+  } catch {
+    return;
+  }
+  if (!awardFirstKittenSticker(storage)) return;
+  queueHeaderFeedback(FIRST_KITTEN_STICKER_MESSAGE, FIRST_KITTEN_STICKER_DURATION_MS, { ink: FIRST_KITTEN_STICKER_INK, size: FIRST_KITTEN_STICKER_TEXT });
 }
 
 function checkLevelComplete(): void {
@@ -991,6 +1016,7 @@ function activatePower(p: Hero): void {
     if (rescued.length) addLifetimeRescues(rescued.length, safeLifetimeRescueStorage());
     for (const k of rescued) {
       const kitten = k as Kitten;
+      showFirstKittenSticker();
       awardPoints(pointsForKitten(kitten, now), kitten.x, kitten.y);
       rescueChime();
       emitRescueBurst(kitten.x, kitten.y);
@@ -1893,10 +1919,12 @@ function emitBossCaughtBurst(x: number, y: number): void {
 
 function render(): void {
   const now = performance.now();
+  if (now >= headerFeedbackUntil) shownHeaderMessage = null;
   if (now >= headerFeedbackUntil && queuedHeaderFeedback.length > 0) {
     const next = queuedHeaderFeedback.shift()!;
     headerFeedback = next.text;
     headerFeedbackUntil = now + next.duration;
+    shownHeaderMessage = next;
   }
   const showCounts = state === "playing" || state === "intermission";
   if (kittenCountsEl.hidden === showCounts) { kittenCountsEl.hidden = !showCounts; updateResponsiveLayout(); }
@@ -1908,6 +1936,10 @@ function render(): void {
   const titleEl = document.getElementById("title");
   const titleText = now < headerFeedbackUntil ? headerFeedback : "Super Kitties 🦸‍♀️";
   if (titleEl && titleEl.textContent !== titleText) titleEl.textContent = titleText;
+  if (titleEl) {
+    titleEl.style.color = shownHeaderMessage?.look.ink ?? "";
+    titleEl.style.fontSize = shownHeaderMessage?.look.size ?? "";
+  }
   const smallTitle = document.getElementById("small-title");
   const smallStatus = document.getElementById("small-status");
   const pauseConfirmationHint = pauseController.confirmingRestart || pauseController.confirmingReturnToTitle ? "Enter confirm · Escape cancel" : "P resume · C countdown · R restart · T title";
@@ -2277,10 +2309,6 @@ function drawHoppingTitleLine(text: string, baselineY: number, elapsedMs: number
 function titleScoreEntries(): ScoreboardEntry[] {
   const board = loadScoreboard();
   return (modeSelectIdx === 0 ? board.p1 : board.p2).slice(0, 5);
-}
-
-function queueHeaderFeedback(text: string, duration: number): void {
-  queuedHeaderFeedback.push({ text, duration });
 }
 
 function captureTopScoresPicture(entries: readonly ScoreboardEntry[]): HTMLCanvasElement {
