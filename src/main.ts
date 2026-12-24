@@ -33,6 +33,7 @@ import { drawHeroHat, HATS, nextHatIndex, readHatIndex, writeHatIndex } from "./
 import { advancePawPrints, createPawPrintState, getVisiblePawPrints, PAW_PRINT_LIFETIME_MS, PAW_PRINT_SIZE, type PawPrintState } from "./extras/pawPrints";
 import { PAW_PRINT_DRESS_UP_STORAGE_KEY, resolvePawPrintCape } from "./extras/pawPrintCape";
 import { isTopScoresPictureKey, SAVED_TEXT, TOP_SCORES_HINT, TOP_SCORES_HINT_Y, saveTopScoresPicture, shouldSaveTopScoresPicture } from "./extras/saveTopScoresPicture";
+import { SAVE_PICTURE_KEY, SAVED_TEXT as PAUSED_PICTURE_SAVED_TEXT, savePausedPicture, shouldSavePausedPicture } from "./extras/savePausedPicture";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -75,7 +76,7 @@ window.addEventListener("resize", updateResponsiveLayout);
 window.addEventListener("orientationchange", updateResponsiveLayout);
 window.addEventListener("resize", () => requestAnimationFrame(updateResponsiveLayout));
 updateResponsiveLayout();
-const ctx = canvas.getContext("2d")!;
+let ctx = canvas.getContext("2d")!;
 let pauseOverlay = false;
 let pauseCountdown: number | null = null;
 const gameplayClock = createGameplayClock(() => performance.now());
@@ -489,6 +490,21 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   const k = e.key.toLowerCase();
+  if (!editing && shouldSavePausedPicture(e, pauseController.paused, state === "playing" && !pauseController.confirmingRestart && !pauseController.confirmingReturnToTitle && pauseController.countdown === null)) {
+    const picture = document.createElement("canvas");
+    picture.width = W;
+    picture.height = H;
+    const pictureContext = picture.getContext("2d");
+    if (pictureContext) {
+      const visibleContext = ctx;
+      try { ctx = pictureContext; renderPlaying(); } finally { ctx = visibleContext; }
+      const started = savePausedPicture({ canvas: picture, now: new Date(), createObjectURL: blob => URL.createObjectURL(blob), revokeObjectURL: url => URL.revokeObjectURL(url), download: (url, filename) => {
+        const link = document.createElement("a"); link.href = url; link.download = filename; link.click();
+      }});
+      if (started) queueHeaderFeedback(PAUSED_PICTURE_SAVED_TEXT, 3000);
+    }
+    e.preventDefault(); return;
+  }
   if (shouldToggleHelp({ key: e.key, repeat: e.repeat, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, shiftKey: e.shiftKey, activePlay: state === "playing" && !pauseController.paused && pauseController.countdown === null })) {
     gameplayHelpVisible = !gameplayHelpVisible;
     syncGameplayHelpVisibility();
@@ -1914,6 +1930,8 @@ function renderPauseOverlay(): void {
     ctx.font = "bold 20px system-ui, sans-serif";
     ctx.fillStyle = "#ffe38a";
     ctx.fillText(pauseController.confirmingRestart ? "Restart? Enter: yes   Escape: cancel" : pauseController.confirmingReturnToTitle ? "Return to title? Enter: yes   Escape: cancel" : "P: resume   C: countdown   R: restart   T: title", W / 2, H / 2 + 52);
+    ctx.font = "16px system-ui, sans-serif";
+    ctx.fillText(`${SAVE_PICTURE_KEY.toUpperCase()} save picture`, W / 2, 522);
     ctx.font = "bold 17px system-ui, sans-serif"; ctx.fillStyle = "#fff";
     ctx.fillText(`Music ${volumeLevels.music}% (J/K) · Effects ${volumeLevels.effects}% (U/I)`, W / 2, H / 2 + 75);
     ctx.fillText(`High Contrast ${highContrast.enabled ? "On" : "Off"} (V)`, W / 2, H / 2 + 95);
