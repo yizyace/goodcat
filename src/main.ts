@@ -37,6 +37,7 @@ import { isTopScoresPictureKey, SAVED_TEXT, TOP_SCORES_HINT, TOP_SCORES_HINT_Y, 
 import { SAVE_PICTURE_KEY, SAVED_TEXT as PAUSED_PICTURE_SAVED_TEXT, savePausedPicture, shouldSavePausedPicture } from "./extras/savePausedPicture";
 import { HERO_PICTURE_HINT, HERO_PICTURE_HINT_Y, isSaveHeroPictureKey, saveHeroPicture, SAVED_TEXT as HERO_PICTURE_SAVED_TEXT } from "./extras/saveHeroPicture";
 import { createHoldPauseView, HOLD_PAUSE_VIEW_HINT, HOLD_PAUSE_VIEW_HINT_FONT_SIZE, HOLD_PAUSE_VIEW_HINT_INK, HOLD_PAUSE_VIEW_HINT_Y } from "./extras/holdPauseView";
+import { awardTwoHeroSticker, TWO_HERO_STICKER_DURATION_MS, TWO_HERO_STICKER_INK, TWO_HERO_STICKER_MESSAGE } from "./extras/twoHeroSticker";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -857,6 +858,7 @@ function moveWithCollision(
 
 function startGame(restartPaused = false): void {
   pauseView.clear();
+  if (!restartPaused && awardTwoHeroSticker(mode)) queueHeaderFeedback(TWO_HERO_STICKER_MESSAGE, TWO_HERO_STICKER_DURATION_MS, { ink: TWO_HERO_STICKER_INK });
   for (const hero of players) stopLoopAudio(hero.powerLoop);
   stopBeamSound();
   if (restartPaused) {
