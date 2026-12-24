@@ -19,6 +19,7 @@ import { createHighContrastPreference } from "./highContrast";
 import { PLAYER_MARKERS, placePlayerMarker } from "./playerMarker";
 import { computeLayout } from "./layout";
 import { readHelpPreference, writeHelpPreference, shouldToggleHelp } from "./helpPreference";
+import { drawSettings } from "./settings";
 import { countKittens } from "./game/kittenCounts";
 import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } from "./game/lastKittenCue";
 import { isKittenNameVisible, KITTEN_NAMES } from "./extras/kittenNames";
@@ -2418,7 +2419,7 @@ function drawKeyboardGuide(): void {
   if (!narrow) ctx.fillText("Arrows: change section", W / 2, 328);
   if (guideSection === 0) drawHeroesGuideSection(ctx, body);
   if (guideSection === 1) drawObjectivesGuideSection(ctx, body);
-  if (guideSection === 2) drawSettingsGuideSection(ctx, body);
+  if (guideSection === 2) drawSettings(ctx, body);
   ctx.textAlign = "center"; ctx.fillStyle = "#ffd0e8"; ctx.font = narrow ? "bold 34px system-ui" : "bold 20px system-ui";
   ctx.fillText(narrow ? "Arrows: change section · H/ESC: close guide" : "H or ESC: close guide", W / 2, narrow ? H - 58 : H - 50);
 }
@@ -2433,10 +2434,6 @@ function drawObjectivesGuideSection(context: CanvasRenderingContext2D, body: Rea
 }
 
 // Stable separation keeps the settings section independently editable.
-function drawSettingsGuideSection(context: CanvasRenderingContext2D, body: Readonly<{ x: number; y: number; width: number; height: number }>): void {
-  context.save(); context.beginPath(); context.rect(body.x, body.y, body.width, body.height); context.restore();
-}
-
 function renderCharSelect(): void {
   drawTitleBackground();
 
