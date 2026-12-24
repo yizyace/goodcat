@@ -25,6 +25,7 @@ import { BUBBLE_EDGE, BUBBLE_FILL, getHeroSpeechBubble, isHeroSpeechVisible, sep
 import { advanceKittenSpeech, createKittenSpeechState, KITTEN_SPEECH_EDGE, KITTEN_SPEECH_FILL, KITTEN_SPEECH_INK } from "./game/kittenSpeech";
 import { advanceBossSpeech, BUBBLE_EDGE as BOSS_BUBBLE_EDGE, BUBBLE_FILL as BOSS_BUBBLE_FILL, BUBBLE_FONT_SIZE, BUBBLE_INK, createBossSpeechState, type BossSpeechState } from "./extras/bossSpeech";
 import { LINE_INK, TITLE_GREETING_Y, getTitleGreeting } from "./extras/titleGreeting";
+import { drawTitleTip, getTitleTip } from "./extras/titleTip";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -85,7 +86,7 @@ const pauseController = createPauseController({
     score = 0;
     scoreEl.textContent = "0";
     resumeThemeMusic();
-    state = "mode-select";
+    enterModeSelect();
     syncGameplayHelpVisibility();
   },
   onBlur: () => { keys.clear(); justPressed.clear(); },
@@ -226,6 +227,7 @@ type Particle = Vec & {
 
 let state: GameState = "mode-select";
 let playStartedAt = 0;
+let currentTitleTip = getTitleTip(safeTitleTipStorage());
 const lowFlash = createLowFlashPreference();
 const highContrast = createHighContrastPreference();
 let headerFeedback = "";
@@ -1045,7 +1047,7 @@ function updateScoreEntry(): void {
     // After submission, ENTER returns to mode-select for a fresh game.
     if (consumeJust("enter") || consumeJust(" ") || consumeJust("escape")) {
       scoreEntry = null;
-      state = "mode-select";
+      enterModeSelect();
     }
   }
 }
@@ -1074,6 +1076,15 @@ function safeHeroStorage(): Pick<Storage, "getItem" | "setItem"> | null {
   try { return window.localStorage; } catch { return null; }
 }
 
+function safeTitleTipStorage(): Pick<Storage, "getItem" | "setItem"> | null {
+  try { return window.localStorage; } catch { return null; }
+}
+
+function enterModeSelect(): void {
+  currentTitleTip = getTitleTip(safeTitleTipStorage());
+  state = "mode-select";
+}
+
 function isCharTaken(idx: number): boolean {
   return charSelectingPlayer === 1 && p1Char === CHARACTERS[idx];
 }
@@ -1093,7 +1104,7 @@ function updateCharSelect(): void {
       charSelectingPlayer = 0;
       charSelectIdx = prevIdx >= 0 ? prevIdx : 0;
     } else {
-      state = "mode-select";
+      enterModeSelect();
     }
     return;
   }
@@ -1144,7 +1155,7 @@ function updatePlaying(): void {
     stopBeamSound();
     for (const p of players) endPower(p);
     resumeThemeMusic();
-    state = "mode-select";
+    enterModeSelect();
     return;
   }
 
@@ -2069,6 +2080,7 @@ function renderModeSelect(): void {
   ctx.fillStyle = "#ffd0e8";
   ctx.font = "bold 28px system-ui";
   ctx.fillText("Kitty Rescue!", W / 2, 150);
+  drawTitleTip(ctx, currentTitleTip, W);
 
   ctx.fillStyle = LINE_INK;
   ctx.font = "bold 18px system-ui";
