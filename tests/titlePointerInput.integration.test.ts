@@ -62,6 +62,8 @@ function recorder(log: string[]): any {
 }
 
 class FakeAudio {
+  static requireActivation = false;
+  static activation = false;
   loop = false;
   muted = false;
   volume = 1;
@@ -69,7 +71,12 @@ class FakeAudio {
   paused = true;
   plays = 0;
   constructor(readonly src: string) {}
-  play(): Promise<void> { this.plays++; this.paused = false; return Promise.resolve(); }
+  play(): Promise<void> {
+    this.plays++;
+    if (FakeAudio.requireActivation && !FakeAudio.activation) return Promise.reject(new Error("NotAllowedError"));
+    this.paused = false;
+    return Promise.resolve();
+  }
   pause(): void { this.paused = true; }
   addEventListener(): void {}
 }
@@ -86,9 +93,10 @@ interface Options {
   stored?: Count;
   rect?: Rect;
   holdImport?: Promise<void>;
+  requireAudioActivation?: boolean;
 }
 
-async function boot({ muted = true, stored, rect = FULL, holdImport }: Options = {}) {
+async function boot({ muted = true, stored, rect = FULL, holdImport, requireAudioActivation = false }: Options = {}) {
   vi.resetModules();
   const asset = { requests: 0 };
   vi.doMock(THEME_MODULE, async () => {
@@ -144,6 +152,8 @@ async function boot({ muted = true, stored, rect = FULL, holdImport }: Options =
   vi.stubGlobal("location", { search: "", hash: "" });
   vi.stubGlobal("HTMLElement", class {});
   const audios: FakeAudio[] = [];
+  FakeAudio.requireActivation = requireAudioActivation;
+  FakeAudio.activation = false;
   vi.stubGlobal("Audio", class extends FakeAudio {
     constructor(src: string) { super(src); audios.push(this); }
   });
@@ -177,10 +187,17 @@ async function boot({ muted = true, stored, rect = FULL, holdImport }: Options =
       stopImmediatePropagation() { stopped = true; },
       ...fields,
     };
-    for (const name of ["canvas", "document", "window"] as const) {
-      if (name === "canvas" && !inside) continue;
-      for (const fn of targets[name][type] ?? []) fn(event);
-      if (stopped) break;
+    const activating = ["click", "touchend", "pointerup"].includes(type);
+    const previousActivation = FakeAudio.activation;
+    if (activating) FakeAudio.activation = true;
+    try {
+      for (const name of ["canvas", "document", "window"] as const) {
+        if (name === "canvas" && !inside) continue;
+        for (const fn of targets[name][type] ?? []) fn(event);
+        if (stopped) break;
+      }
+    } finally {
+      FakeAudio.activation = previousActivation;
     }
     return prevented;
   }
@@ -248,7 +265,13 @@ async function boot({ muted = true, stored, rect = FULL, holdImport }: Options =
 
   function key(value: string) {
     const event = { key: value, repeat: false, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, target: null, preventDefault() {} };
-    for (const fn of targets.window.keydown ?? []) fn(event);
+    const previousActivation = FakeAudio.activation;
+    FakeAudio.activation = true;
+    try {
+      for (const fn of targets.window.keydown ?? []) fn(event);
+    } finally {
+      FakeAudio.activation = previousActivation;
+    }
     frame();
     for (const fn of targets.window.keyup ?? []) fn(event);
     frame();
@@ -435,6 +458,18 @@ describe("card hit testing", () => {
 });
 
 describe("menu song from a title card", () => {
+  it("retries a rejected touchstart play on the activating touchend", async () => {
+    const game = await boot({ muted: false, requireAudioActivation: true });
+    game.tap(CARD[1]);
+    await settle();
+    expect(game.onTitle()).toBe(false);
+    expect(game.asset.requests).toBe(1);
+    expect(game.themes()).toHaveLength(1);
+    expect(game.themes()[0]).toMatchObject({ loop: true, paused: true, plays: 1 });
+    game.key("ArrowRight");
+    expect(game.themes()[0]).toMatchObject({ paused: false, plays: 2 });
+  });
+
   it.each(GESTURES)("a %s on the %i-player card starts one looping song", async (gesture, count) => {
     const game = await boot({ muted: false });
     expect(game.asset.requests).toBe(0);

@@ -176,6 +176,9 @@ canvas.addEventListener("touchstart", (event: TouchEvent) => {
   if (!touch) return;
   handleTitleCardPointer(touch.clientX, touch.clientY);
 }, { passive: true });
+canvas.addEventListener("touchend", () => {
+  if (themeMusic?.paused && !muted) ensureThemeMusic();
+}, { passive: true });
 
 // --- Types ---------------------------------------------------------------
 
@@ -763,7 +766,14 @@ function isThemeMusicMenuState(): boolean {
   return state === "mode-select" || state === "character-select" || state === "score-entry";
 }
 function ensureThemeMusic(): void {
-  if (muted || !isThemeMusicMenuState() || themeMusic || themeMusicLoading) return;
+  if (muted || !isThemeMusicMenuState()) return;
+  // A prior play() may have been rejected before the browser granted user
+  // activation. Retry a paused element on the next activating input.
+  if (themeMusic) {
+    if (themeMusic.paused) themeMusic.play().catch(() => {});
+    return;
+  }
+  if (themeMusicLoading) return;
   themeMusicLoading = loadThemeSong().then(({ default: themeSongUrl }) => {
     // The user may have left the menus or muted audio while the asset loaded.
     if (muted || !isThemeMusicMenuState()) return;
