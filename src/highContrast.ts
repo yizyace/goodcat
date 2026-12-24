@@ -13,8 +13,18 @@ function safeStorage(storage?: StorageLike): StorageLike | undefined {
 export function readHighContrast(storage?: Pick<Storage, "getItem">): boolean {
   try { return safeStorage(storage as StorageLike | undefined)?.getItem(HIGH_CONTRAST_STORAGE_KEY) === "true"; } catch { return false; }
 }
+function initialHighContrast(storage?: StorageLike): boolean {
+  try {
+    const saved = safeStorage(storage)?.getItem(HIGH_CONTRAST_STORAGE_KEY);
+    if (saved === "true") return true;
+    if (saved === "false") return false;
+  } catch { /* unavailable storage falls back to the system preference */ }
+  try {
+    return typeof window !== "undefined" && window.matchMedia("(prefers-contrast: more)").matches;
+  } catch { return false; }
+}
 export function createHighContrastPreference(storage?: StorageLike, initial?: boolean): HighContrastPreference {
-  let enabled = initial ?? readHighContrast(storage);
+  let enabled = initial ?? initialHighContrast(storage);
   const listeners = new Set<(enabled: boolean) => void>();
   return {
     get enabled() { return enabled; },
