@@ -221,7 +221,7 @@ describe("title screen total", () => {
   ])("shows no count with %s", async (_name, initial) => {
     const s = fakeStorage(initial);
     const game = await boot(s);
-    expect(game.screen().map((d) => d.text)).toContain("SUPER KITTIES");
+    expect(game.screen().map((d) => d.text)).toContain("How many players?");
     expect(game.countLines()).toEqual([]);
     expect(s.writes.filter(([k]) => k === KEY)).toEqual([]);
   });

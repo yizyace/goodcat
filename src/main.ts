@@ -27,6 +27,7 @@ import { advanceKittenSpeech, createKittenSpeechState, KITTEN_SPEECH_EDGE, KITTE
 import { advanceBossSpeech, BUBBLE_EDGE as BOSS_BUBBLE_EDGE, BUBBLE_FILL as BOSS_BUBBLE_FILL, BUBBLE_FONT_SIZE, BUBBLE_INK, createBossSpeechState, type BossSpeechState } from "./extras/bossSpeech";
 import { LINE_INK, TITLE_GREETING_Y, getTitleGreeting } from "./extras/titleGreeting";
 import { drawTitleTip, getTitleTip } from "./extras/titleTip";
+import { getTitleLetterBaselines } from "./extras/titleLetterHop";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -229,6 +230,7 @@ type Particle = Vec & {
 let state: GameState = "mode-select";
 let playStartedAt = 0;
 let currentTitleTip = getTitleTip(safeTitleTipStorage());
+let titleVisibleAt = performance.now();
 const lowFlash = createLowFlashPreference();
 const highContrast = createHighContrastPreference();
 let headerFeedback = "";
@@ -1085,6 +1087,7 @@ function safeTitleTipStorage(): Pick<Storage, "getItem" | "setItem"> | null {
 
 function enterModeSelect(): void {
   currentTitleTip = getTitleTip(safeTitleTipStorage());
+  titleVisibleAt = performance.now();
   state = "mode-select";
 }
 
@@ -2094,10 +2097,10 @@ function renderModeSelect(): void {
 
   ctx.fillStyle = "#fff";
   ctx.font = "bold 64px system-ui";
-  ctx.fillText("SUPER KITTIES", W / 2, 100);
+  drawHoppingTitleLine("SUPER KITTIES", 100, performance.now() - titleVisibleAt);
   ctx.fillStyle = "#ffd0e8";
   ctx.font = "bold 28px system-ui";
-  ctx.fillText("Kitty Rescue!", W / 2, 150);
+  drawHoppingTitleLine("Kitty Rescue!", 150, performance.now() - titleVisibleAt);
   drawTitleTip(ctx, currentTitleTip, W);
 
   ctx.fillStyle = LINE_INK;
@@ -2137,6 +2140,20 @@ function renderModeSelect(): void {
   drawVolumeStatus();
   ctx.fillStyle = "#fff"; ctx.font = "bold 16px system-ui";
   ctx.fillText(`High Contrast ${highContrast.enabled ? "On" : "Off"} (V)   ·   Low Flash ${lowFlash.enabled ? "On" : "Off"} (F)`, W / 2, H - 42);
+}
+
+function drawHoppingTitleLine(text: string, baselineY: number, elapsedMs: number): void {
+  const characters = Array.from(text);
+  const advances = characters.map(character => ctx.measureText(character).width);
+  const width = advances.reduce((total, advance) => total + advance, 0);
+  let x = W / 2 - width / 2;
+  const baselines = getTitleLetterBaselines(text, baselineY, elapsedMs, motionPreference);
+  ctx.textAlign = "left";
+  for (let index = 0; index < characters.length; index++) {
+    if (characters[index] !== " ") ctx.fillText(characters[index], x, baselines[index]);
+    x += advances[index];
+  }
+  ctx.textAlign = "center";
 }
 
 function drawVolumeStatus(): void {
