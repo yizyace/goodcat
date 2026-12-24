@@ -302,6 +302,7 @@ soundIndicator.textContent = muted ? "Sound Off · M" : "Sound On · M";
 let mode: 1 | 2 = 1;
 let modeSelectIdx: 0 | 1 = readPlayerCountPreference() === 1 ? 0 : 1;
 let guideOpen = false;
+let pickerGuideOpen = false;
 let charSelectIdx = 0;
 let charSelectingPlayer = 0;
 const randomUndo = new RandomHeroUndo();
@@ -490,6 +491,19 @@ const volumeKeys = new Set(["j", "k", "u", "i"]);
 window.addEventListener("keydown", (e) => {
   const target = e.target;
   const editing = state === "score-entry" || (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
+  if (pickerGuideOpen) {
+    const key = e.key.toLowerCase();
+    if (!e.repeat && (key === "h" || key === "escape")) {
+      pickerGuideOpen = false;
+      keys.clear(); justPressed.clear();
+      e.preventDefault();
+      return;
+    }
+    // Keep picker/game controls inside the guide, while leaving browser keys
+    // and the app's independent audio and accessibility shortcuts available.
+    if (GAME_KEYS.has(key) || key === "x" || key === "r" || key === "l" || key === "h") e.preventDefault();
+    return;
+  }
   const preferenceScreen = state === "mode-select" ? "title" : state === "character-select" ? "picker" : pauseController.paused ? "paused" : state === "playing" ? "playing" : "other";
   const titleScores = titleScoreEntries();
   if (isTopScoresPictureKey(e) && (editing || state !== "mode-select" || guideOpen || titleScores.length === 0)) return;
@@ -577,6 +591,10 @@ window.addEventListener("keydown", (e) => {
   }
   // First keypress unlocks audio and starts the looping theme song.
   ensureThemeMusic();
+  if (state === "character-select" && k === "h" && !e.repeat && !editing) {
+    pickerGuideOpen = true;
+    keys.clear(); justPressed.clear(); e.preventDefault(); return;
+  }
   if (guideOpen || state === "mode-select") {
     const guideResult = handleGuideKey({
       screen: guideOpen ? "guide" : "title",
@@ -1970,7 +1988,7 @@ function render(): void {
   const smallTitle = document.getElementById("small-title");
   const smallStatus = document.getElementById("small-status");
   const pauseConfirmationHint = pauseController.confirmingRestart || pauseController.confirmingReturnToTitle ? "Enter confirm · Escape cancel" : "P resume · C countdown · R restart · T title";
-  const titleHint = `${titleText} · ${guideOpen ? "H/Escape close guide" : state === "mode-select" ? "←/→ players · Enter play · H guide" : state === "character-select" ? "←/→ choose · Enter confirm" : pauseOverlay ? pauseConfirmationHint : "P pause"}`;
+  const titleHint = `${titleText} · ${guideOpen || pickerGuideOpen ? "H/Escape close guide" : state === "mode-select" ? "←/→ players · Enter play · H guide" : state === "character-select" ? "←/→ choose · Enter confirm" : pauseOverlay ? pauseConfirmationHint : "P pause"}`;
   const statusHint = `${volumeFeedback && performance.now() < volumeFeedbackUntil ? volumeFeedback : `Music ${volumeLevels.music}% (J/K) · Effects ${volumeLevels.effects}% (U/I)`} · V contrast ${highContrast.enabled ? "On" : "Off"} · F low flash ${lowFlash.enabled ? "On" : "Off"} · M sound ${muted ? "Off" : "On"}`;
   if (smallTitle && smallTitle.textContent !== titleHint) { smallTitle.textContent = titleHint; updateResponsiveLayout(); }
   if (smallStatus && smallStatus.textContent !== statusHint) { smallStatus.textContent = statusHint; updateResponsiveLayout(); }
@@ -2494,6 +2512,7 @@ function renderCharSelect(): void {
   ctx.font = "16px system-ui";
   ctx.fillText(HERO_PICTURE_HINT, W / 2, HERO_PICTURE_HINT_Y);
   drawVolumeStatus();
+  if (pickerGuideOpen) drawKeyboardGuide();
 }
 
 function renderPlaying(): void {
