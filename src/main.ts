@@ -128,6 +128,55 @@ const W = canvas.width;
 const H = canvas.height;
 const TILE = 64;
 
+function selectTitlePlayerCount(playerCount: 1 | 2): void {
+  modeSelectIdx = playerCount === 1 ? 0 : 1;
+  mode = playerCount;
+  writePlayerCountPreference(mode);
+  state = "character-select";
+  charSelectingPlayer = 0;
+  const heroIds = CHARACTERS.map((hero) => hero.id);
+  charSelectIdx = initialHeroSelectionIndex(heroIds, readHeroSelectionPreference(safeHeroStorage(), 1, heroIds));
+  randomUndo.clear();
+  p1Char = null;
+  p2Char = null;
+  p1CapeIndex = readCapeColourIndex(safeCapeStorage(), 1);
+  p2CapeIndex = readCapeColourIndex(safeCapeStorage(), 2);
+  p1HatIndex = readHatIndex(1, safeHeroStorage() ?? undefined);
+  p2HatIndex = readHatIndex(2, safeHeroStorage() ?? undefined);
+}
+
+function titleCardAt(clientX: number, clientY: number): 1 | 2 | null {
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0 || clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return null;
+  const x = (clientX - rect.left) * W / rect.width;
+  const y = (clientY - rect.top) * H / rect.height;
+  const cy = H / 2 + 40;
+  if (y < cy - 50 || y > cy + 50) return null;
+  if (x >= W * 0.3 - 130 && x <= W * 0.3 + 130) return 1;
+  if (x >= W * 0.7 - 130 && x <= W * 0.7 + 130) return 2;
+  return null;
+}
+
+function handleTitleCardPointer(clientX: number, clientY: number): void {
+  if (state !== "mode-select" || guideOpen) return;
+  const playerCount = titleCardAt(clientX, clientY);
+  if (playerCount === null) return;
+  modeSelectIdx = playerCount === 1 ? 0 : 1;
+  if (!muted) ensureThemeMusic();
+  selectTitlePlayerCount(playerCount);
+}
+
+canvas.addEventListener("click", (event: MouseEvent) => {
+  if (event.button !== 0) return;
+  handleTitleCardPointer(event.clientX, event.clientY);
+});
+canvas.addEventListener("touchstart", (event: TouchEvent) => {
+  if (event.touches.length > 1 || event.changedTouches.length > 1) return;
+  const touch = event.changedTouches[0] ?? event.touches[0];
+  if (!touch) return;
+  handleTitleCardPointer(touch.clientX, touch.clientY);
+}, { passive: true });
+
 // --- Types ---------------------------------------------------------------
 
 type Vec = { x: number; y: number };
@@ -1215,19 +1264,7 @@ function updateModeSelect(): void {
     modeSelectIdx = 1;
   }
   if (consumeJust("enter") || consumeJust(" ")) {
-    mode = modeSelectIdx === 0 ? 1 : 2;
-    writePlayerCountPreference(mode);
-    state = "character-select";
-    charSelectingPlayer = 0;
-    const heroIds = CHARACTERS.map((hero) => hero.id);
-    charSelectIdx = initialHeroSelectionIndex(heroIds, readHeroSelectionPreference(safeHeroStorage(), 1, heroIds));
-    randomUndo.clear();
-    p1Char = null;
-    p2Char = null;
-    p1CapeIndex = readCapeColourIndex(safeCapeStorage(), 1);
-    p2CapeIndex = readCapeColourIndex(safeCapeStorage(), 2);
-    p1HatIndex = readHatIndex(1, safeHeroStorage() ?? undefined);
-    p2HatIndex = readHatIndex(2, safeHeroStorage() ?? undefined);
+    selectTitlePlayerCount(modeSelectIdx === 0 ? 1 : 2);
   }
 }
 
