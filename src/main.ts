@@ -1949,6 +1949,7 @@ function emitBossCaughtBurst(x: number, y: number): void {
 // --- Render --------------------------------------------------------------
 
 function render(): void {
+  if (state !== "playing" && state !== "intermission") clearLastKittenAnnouncement();
   const now = performance.now();
   if (now >= headerFeedbackUntil) shownHeaderMessage = null;
   if (now >= headerFeedbackUntil && queuedHeaderFeedback.length > 0) {
