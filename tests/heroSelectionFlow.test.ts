@@ -54,6 +54,7 @@ async function boot(storage: StorageMode) {
   let drawn: string[] = [];
   let lastText = "";
   let highlightedPlayerCount: 1 | 2 = 1;
+  const scoreElement = element({ textContent: "0" });
 
   const ctx = anything({
     fillText: (text: string) => { lastText = String(text); drawn.push(lastText); },
@@ -88,7 +89,7 @@ async function boot(storage: StorageMode) {
   vi.stubGlobal("document", {
     getElementById: (id: string) => {
       if (id === "game") return canvas;
-      if (!elements.has(id)) elements.set(id, element());
+      if (!elements.has(id)) elements.set(id, id === "score" ? scoreElement : element());
       return elements.get(id);
     },
     documentElement: element(),
@@ -135,11 +136,21 @@ async function boot(storage: StorageMode) {
   }
   return {
     press,
+    advance(ms: number) {
+      let left = ms;
+      while (left > 0) {
+        const step = Math.min(16, left);
+        const run = nextFrame!; nextFrame = null; run((time += step));
+        left -= step;
+      }
+    },
     highlighted,
     picking,
     titleHighlight() { tick(); return highlightedPlayerCount; },
     savedPlayerCount() { return storage !== "throwing-methods" && storage !== "throwing-property" ? Number(storage.data.get("goodcat.playerCount") ?? "1") : 1; },
     visible() { tick(); return [...drawn]; },
+    storageSnapshot() { return [...(storage === "throwing-methods" || storage === "throwing-property" ? [] : storage.data.entries())]; },
+    score() { return scoreElement.textContent; },
     open(players: 1 | 2) { press(String(players)); press("Enter"); },
     /** Leave a running game for the title screen. */
     quit() { press("Escape"); },
@@ -222,6 +233,49 @@ describe("remembered hero across selection flows", () => {
     expect(game.visible()).toContain("How many players?");
     expect(game.titleHighlight()).toBe(1);
     expect(game.savedPlayerCount()).toBe(2);
+  });
+
+  it.each([1, 2] as const)("freezes the paused game behind the guide for %i player(s)", async (players) => {
+    const storage = memoryStorage();
+    const game = await boot(storage);
+    game.open(players);
+    game.press("Enter");
+    if (players === 2) game.press("Enter");
+    game.advance(1000);
+    game.press("p");
+    const pausedFrame = game.visible();
+    const pausedScore = game.score();
+    const pausedStorage = game.storageSnapshot();
+
+    game.press("h");
+    expect(game.visible()).toContain("KEYBOARD GUIDE");
+    game.press("p");
+    expect(game.visible()).toContain("KEYBOARD GUIDE");
+    game.press("o");
+    expect(game.visible()).toContain("KEYBOARD GUIDE");
+    game.press("h");
+    expect(game.visible()).toContain("PAUSED");
+    expect(game.visible()).not.toContain("KEYBOARD GUIDE");
+    expect(game.storageSnapshot()).toEqual(pausedStorage);
+
+    game.press("h");
+    expect(game.visible()).toContain("KEYBOARD GUIDE");
+    game.advance(2500);
+    const guideAfterWait = game.visible();
+    expect(guideAfterWait).toContain("KEYBOARD GUIDE");
+    expect(game.score()).toBe(pausedScore);
+    expect(game.storageSnapshot()).toEqual(pausedStorage);
+    game.press("Escape");
+    const afterExit = game.visible();
+    expect(afterExit).toContain("PAUSED");
+    expect(afterExit).not.toContain("KEYBOARD GUIDE");
+    expect(afterExit.filter((text) => text !== "PAUSED")).toEqual(pausedFrame.filter((text) => text !== "PAUSED"));
+    expect(game.score()).toBe(pausedScore);
+    expect(game.storageSnapshot()).toEqual(pausedStorage);
+
+    game.press("p");
+    game.advance(1000);
+    expect(game.visible()).not.toContain("PAUSED");
   });
 
   it("remembers a confirmed solo hero in the same session and after reload", async () => {
