@@ -528,7 +528,7 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   const k = e.key.toLowerCase();
-  if (!editing && shouldSavePausedPicture(e, pauseController.paused, state === "playing" && !pauseController.confirmingRestart && !pauseController.confirmingReturnToTitle && pauseController.countdown === null)) {
+  if (!guideOpen && !editing && shouldSavePausedPicture(e, pauseController.paused, state === "playing" && !pauseController.confirmingRestart && !pauseController.confirmingReturnToTitle && pauseController.countdown === null)) {
     const picture = document.createElement("canvas");
     picture.width = W;
     picture.height = H;
@@ -543,7 +543,7 @@ window.addEventListener("keydown", (e) => {
     }
     e.preventDefault(); return;
   }
-  if (pauseView.handleKeyDown(e, state === "playing" && pauseController.paused && !pauseController.confirmingRestart && !pauseController.confirmingReturnToTitle && pauseController.countdown === null)) return;
+  if (!guideOpen && pauseView.handleKeyDown(e, state === "playing" && pauseController.paused && !pauseController.confirmingRestart && !pauseController.confirmingReturnToTitle && pauseController.countdown === null)) return;
   if (shouldToggleHelp({ key: e.key, repeat: e.repeat, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, shiftKey: e.shiftKey, activePlay: state === "playing" && !pauseController.paused && pauseController.countdown === null })) {
     gameplayHelpVisible = !gameplayHelpVisible;
     syncGameplayHelpVisibility();
@@ -567,9 +567,9 @@ window.addEventListener("keydown", (e) => {
   }
   // First keypress unlocks audio and starts the looping theme song.
   ensureThemeMusic();
-  if (guideOpen || state === "mode-select") {
+  if (guideOpen || state === "mode-select" || (pauseController.paused && !pauseController.confirmingRestart && !pauseController.confirmingReturnToTitle && pauseController.countdown === null)) {
     const guideResult = handleGuideKey({
-      screen: guideOpen ? "guide" : "title",
+      screen: guideOpen ? "guide" : pauseController.paused ? "paused" : "title",
       playerCount: mode,
       highlightedPlayerCount: modeSelectIdx === 0 ? 1 : 2,
     }, k, e.repeat);
@@ -1967,6 +1967,7 @@ function render(): void {
   } else if (state === "score-entry") renderScoreEntry();
   else renderPlaying();
   if (pauseOverlay && state === "playing" && !pauseView.held) renderPauseOverlay();
+  if (guideOpen && pauseController.paused && state === "playing") drawKeyboardGuide();
 }
 
 function renderPauseOverlay(): void {

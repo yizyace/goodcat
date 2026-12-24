@@ -52,11 +52,15 @@ async function boot(storage: StorageMode) {
   let nextFrame: ((time: number) => void) | null = null;
   let time = 0;
   let drawn: string[] = [];
+  let frameScene: string[] = [];
   let lastText = "";
   let highlightedPlayerCount: 1 | 2 = 1;
+  const scoreElement = element({ textContent: "0" });
 
   const ctx = anything({
-    fillText: (text: string) => { lastText = String(text); drawn.push(lastText); },
+    fillText: (text: string, x: number, y: number) => { lastText = String(text); drawn.push(lastText); frameScene.push(`text:${lastText}@${x},${y}`); },
+    fillRect: (x: number, y: number, width: number, height: number) => { frameScene.push(`rect:${x},${y},${width},${height}`); },
+    drawImage: (...args: unknown[]) => { frameScene.push(`image:${args.slice(1).join(",")}`); },
     stroke: () => {
       if (lastText === "1 PLAYER") highlightedPlayerCount = 1;
       if (lastText === "2 PLAYERS") highlightedPlayerCount = 2;
@@ -88,7 +92,7 @@ async function boot(storage: StorageMode) {
   vi.stubGlobal("document", {
     getElementById: (id: string) => {
       if (id === "game") return canvas;
-      if (!elements.has(id)) elements.set(id, element());
+      if (!elements.has(id)) elements.set(id, id === "score" ? scoreElement : element());
       return elements.get(id);
     },
     documentElement: element(),
@@ -97,6 +101,7 @@ async function boot(storage: StorageMode) {
   });
   vi.stubGlobal("innerWidth", 1200);
   vi.stubGlobal("innerHeight", 800);
+  vi.stubGlobal("performance", { now: () => time });
   vi.stubGlobal("location", { search: "", hash: "" });
   vi.stubGlobal("HTMLElement", class {});
   vi.stubGlobal("Audio", function () { return anything({ play: () => Promise.resolve() }); });
@@ -111,6 +116,7 @@ async function boot(storage: StorageMode) {
 
   function tick() {
     drawn = [];
+    frameScene = [];
     const run = nextFrame!;
     nextFrame = null;
     run((time += 16));
@@ -135,11 +141,22 @@ async function boot(storage: StorageMode) {
   }
   return {
     press,
+    advance(ms: number) {
+      let left = ms;
+      while (left > 0) {
+        const step = Math.min(16, left);
+        const run = nextFrame!; nextFrame = null; run((time += step));
+        left -= step;
+      }
+    },
     highlighted,
     picking,
     titleHighlight() { tick(); return highlightedPlayerCount; },
     savedPlayerCount() { return storage !== "throwing-methods" && storage !== "throwing-property" ? Number(storage.data.get("goodcat.playerCount") ?? "1") : 1; },
     visible() { tick(); return [...drawn]; },
+    scene() { tick(); return [...frameScene]; },
+    storageSnapshot() { return [...(storage === "throwing-methods" || storage === "throwing-property" ? [] : storage.data.entries())]; },
+    score() { return scoreElement.textContent; },
     open(players: 1 | 2) { press(String(players)); press("Enter"); },
     /** Leave a running game for the title screen. */
     quit() { press("Escape"); },
@@ -191,6 +208,16 @@ describe("remembered hero across selection flows", () => {
     game.press("p");
     expect(game.visible()).toContain("PAUSED");
     game.press("h");
+    expect(game.visible()).toContain("KEYBOARD GUIDE");
+    expect(game.visible()).toContain("1/3");
+    game.press("ArrowRight");
+    expect(game.visible()).toContain("2/3");
+    game.press("h");
+    expect(game.visible()).toContain("PAUSED");
+    expect(game.visible()).not.toContain("KEYBOARD GUIDE");
+    game.press("h");
+    expect(game.visible()).toContain("KEYBOARD GUIDE");
+    game.press("Escape");
     expect(game.visible()).toContain("PAUSED");
     expect(game.visible()).not.toContain("KEYBOARD GUIDE");
   });
@@ -212,6 +239,58 @@ describe("remembered hero across selection flows", () => {
     expect(game.visible()).toContain("How many players?");
     expect(game.titleHighlight()).toBe(1);
     expect(game.savedPlayerCount()).toBe(2);
+  });
+
+  it.each([1, 2] as const)("freezes the paused game behind the guide for %i player(s)", async (players) => {
+    const storage = memoryStorage();
+    const game = await boot(storage);
+    game.open(players);
+    game.press("Enter");
+    if (players === 2) game.press("Enter");
+    game.advance(1000);
+    game.press("p");
+    const pausedFrame = game.visible();
+    const pausedScene = game.scene();
+    expect(pausedScene.some((item) => item.startsWith("text:LEVEL "))).toBe(true);
+    const pausedScore = game.score();
+    const pausedStorage = game.storageSnapshot();
+
+    game.press("h");
+    expect(game.visible()).toContain("KEYBOARD GUIDE");
+    game.press("p");
+    expect(game.visible()).toContain("KEYBOARD GUIDE");
+    game.press("o");
+    expect(game.visible()).toContain("KEYBOARD GUIDE");
+    game.press("h");
+    expect(game.visible()).toContain("PAUSED");
+    expect(game.visible()).not.toContain("KEYBOARD GUIDE");
+    expect(game.storageSnapshot()).toEqual(pausedStorage);
+
+    game.press("h");
+    expect(game.visible()).toContain("KEYBOARD GUIDE");
+    game.advance(2500);
+    const guideAfterWait = game.visible();
+    expect(guideAfterWait).toContain("KEYBOARD GUIDE");
+    expect(game.score()).toBe(pausedScore);
+    expect(game.storageSnapshot()).toEqual(pausedStorage);
+    const guideScene = game.scene();
+    const guideOverlayStart = guideScene.findIndex((item) => item.startsWith("text:KEYBOARD GUIDE"));
+    expect(guideOverlayStart).toBeGreaterThanOrEqual(0);
+    expect(guideScene.slice(0, guideOverlayStart)).toEqual(pausedScene);
+    game.press("Escape");
+    const afterExit = game.visible();
+    expect(afterExit).toContain("PAUSED");
+    expect(afterExit).not.toContain("KEYBOARD GUIDE");
+    expect(game.scene()).toEqual(pausedScene);
+    expect(afterExit.filter((text) => text !== "PAUSED")).toEqual(pausedFrame.filter((text) => text !== "PAUSED"));
+    expect(game.score()).toBe(pausedScore);
+    expect(game.storageSnapshot()).toEqual(pausedStorage);
+
+    game.press("p");
+    expect(game.scene().some((item) => item.startsWith("text:LEVEL "))).toBe(true);
+    game.advance(1000);
+    expect(game.scene().some((item) => item.startsWith("text:LEVEL "))).toBe(true);
+    expect(game.visible()).not.toContain("PAUSED");
   });
 
   it("remembers a confirmed solo hero in the same session and after reload", async () => {
