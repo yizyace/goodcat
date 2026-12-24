@@ -32,6 +32,7 @@ import { CAPE_COLOURS, getCapeColour, nextCapeColourIndex, readCapeColourIndex, 
 import { drawHeroHat, HATS, nextHatIndex, readHatIndex, writeHatIndex } from "./extras/heroHat";
 import { advancePawPrints, createPawPrintState, getVisiblePawPrints, PAW_PRINT_LIFETIME_MS, PAW_PRINT_SIZE, type PawPrintState } from "./extras/pawPrints";
 import { PAW_PRINT_DRESS_UP_STORAGE_KEY, resolvePawPrintCape } from "./extras/pawPrintCape";
+import { isTopScoresPictureKey, SAVED_TEXT, TOP_SCORES_HINT, TOP_SCORES_HINT_Y, saveTopScoresPicture, shouldSaveTopScoresPicture } from "./extras/saveTopScoresPicture";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -239,6 +240,7 @@ const lowFlash = createLowFlashPreference();
 const highContrast = createHighContrastPreference();
 let headerFeedback = "";
 let headerFeedbackUntil = 0;
+let queuedHeaderFeedback: Array<{ text: string; duration: number }> = [];
 let muted = readSoundMutedPreference();
 let volumeLevels = readAudioVolumeLevels();
 let volumeFeedback = "";
@@ -456,6 +458,17 @@ window.addEventListener("keydown", (e) => {
   const target = e.target;
   const editing = state === "score-entry" || (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
   const preferenceScreen = state === "mode-select" ? "title" : state === "character-select" ? "picker" : pauseController.paused ? "paused" : state === "playing" ? "playing" : "other";
+  const titleScores = titleScoreEntries();
+  if (isTopScoresPictureKey(e) && (editing || state !== "mode-select" || guideOpen || titleScores.length === 0)) return;
+  if (!editing && shouldSaveTopScoresPicture(e, state === "mode-select" && !guideOpen ? "title" : "other", titleScores.length > 0)) {
+    saveTopScoresPicture({
+      entries: titleScores,
+      capture: captureTopScoresPicture,
+      download: downloadPicture,
+      onSaved: () => queueHeaderFeedback(SAVED_TEXT, 3000),
+    });
+    e.preventDefault(); return;
+  }
   if (highContrast.toggle(preferenceScreen, e)) {
     headerFeedback = `High Contrast ${highContrast.enabled ? "On" : "Off"}`;
     headerFeedbackUntil = performance.now() + 1800;
@@ -1839,6 +1852,12 @@ function emitBossCaughtBurst(x: number, y: number): void {
 // --- Render --------------------------------------------------------------
 
 function render(): void {
+  const now = performance.now();
+  if (now >= headerFeedbackUntil && queuedHeaderFeedback.length > 0) {
+    const next = queuedHeaderFeedback.shift()!;
+    headerFeedback = next.text;
+    headerFeedbackUntil = now + next.duration;
+  }
   const showCounts = state === "playing" || state === "intermission";
   if (kittenCountsEl.hidden === showCounts) { kittenCountsEl.hidden = !showCounts; updateResponsiveLayout(); }
   if (showCounts) {
@@ -2187,6 +2206,10 @@ function renderModeSelect(): void {
   // Keep both canvas prompts above the fixed DOM footer, including when #help wraps.
   ctx.fillText("← → to choose  ·  ENTER to continue", W / 2, H - 132);
   ctx.fillText("H  ·  KEYBOARD GUIDE", W / 2, H - 96);
+  if (titleScoreEntries().length > 0) {
+    ctx.fillStyle = "#fff"; ctx.font = "16px system-ui";
+    ctx.fillText(TOP_SCORES_HINT, W / 2, TOP_SCORES_HINT_Y);
+  }
   drawVolumeStatus();
   ctx.fillStyle = "#fff"; ctx.font = "bold 16px system-ui";
   ctx.fillText(`High Contrast ${highContrast.enabled ? "On" : "Off"} (V)   ·   Low Flash ${lowFlash.enabled ? "On" : "Off"} (F)`, W / 2, H - 42);
@@ -2204,6 +2227,47 @@ function drawHoppingTitleLine(text: string, baselineY: number, elapsedMs: number
     x += advances[index];
   }
   ctx.textAlign = "center";
+}
+
+function titleScoreEntries(): ScoreboardEntry[] {
+  const board = loadScoreboard();
+  return (modeSelectIdx === 0 ? board.p1 : board.p2).slice(0, 5);
+}
+
+function queueHeaderFeedback(text: string, duration: number): void {
+  queuedHeaderFeedback.push({ text, duration });
+}
+
+function captureTopScoresPicture(entries: readonly ScoreboardEntry[]): HTMLCanvasElement {
+  const picture = document.createElement("canvas");
+  picture.width = 960; picture.height = 640;
+  const pictureCtx = picture.getContext("2d")!;
+  pictureCtx.fillStyle = "#171b45"; pictureCtx.fillRect(0, 0, 960, 640);
+  pictureCtx.textAlign = "center"; pictureCtx.textBaseline = "middle";
+  pictureCtx.fillStyle = "#ffd166"; pictureCtx.font = "bold 34px system-ui";
+  pictureCtx.fillText("TOP FIVE SCORES", 480, 112);
+  pictureCtx.fillStyle = "#cbd4ff"; pictureCtx.font = "18px system-ui";
+  pictureCtx.fillText(modeSelectIdx === 0 ? "1 PLAYER" : "2 PLAYERS", 480, 150);
+  pictureCtx.fillStyle = "#fff"; pictureCtx.font = "bold 22px system-ui";
+  entries.slice(0, 5).forEach((entry, index) => {
+    const y = 190 + index * 72;
+    pictureCtx.textAlign = "left"; pictureCtx.fillText(`${index + 1}. ${entry.name}`, 230, y);
+    pictureCtx.textAlign = "right"; pictureCtx.fillText(entry.score.toLocaleString(), 730, y);
+    pictureCtx.textAlign = "center"; pictureCtx.font = "16px system-ui"; pictureCtx.fillStyle = "#cbd4ff";
+    pictureCtx.fillText(entry.date, 480, y + 28);
+    pictureCtx.font = "bold 22px system-ui"; pictureCtx.fillStyle = "#fff";
+  });
+  return picture;
+}
+
+function downloadPicture(picture: HTMLCanvasElement, filename: string): void {
+  picture.toBlob(blob => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url; link.download = filename; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  }, "image/png");
 }
 
 function drawVolumeStatus(): void {
