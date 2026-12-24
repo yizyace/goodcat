@@ -49,23 +49,17 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); Reflect.deletePro
 describe("Heroes guide canvas", () => {
   it.each([960, 375])("renders each hero and power once in the complete frame at %i px", async (width) => {
     const game = await bootGuide(); game.resize(width); game.key("h");
-    const frames = [game.rows()];
-    game.key("ArrowRight"); frames.push(game.rows());
-    game.key("ArrowRight"); frames.push(game.rows());
+    const captureFrame = () => ({ rows: game.rows(), bodyRects: game.bodyRects(), saves: game.saveCount() });
+    const frames = [captureFrame()];
+    game.key("ArrowRight"); frames.push(captureFrame());
+    game.key("ArrowRight"); frames.push(captureFrame());
 
-    frames.forEach((rows, section) => {
+    frames.forEach(({ rows, bodyRects, saves }, section) => {
       expect(rows.some((row) => row.text === GUIDE_LABELS[section])).toBe(true);
-      const [body] = game.bodyRects();
+      const [body] = bodyRects;
       expect(body).toBeDefined();
       expect(rows.some((row) => row.text.toLowerCase().includes("close"))).toBe(true);
-      expect(game.saveCount()).toBeGreaterThan(0);
-      if (section !== 0) {
-        for (const hero of CHARACTERS) {
-          expect(rows.filter((row) => row.text === `${hero.name}:`)).toHaveLength(0);
-          expect(rows.filter((row) => row.text === getHeroPowerDescriptionById(hero.id))).toHaveLength(0);
-        }
-        return;
-      }
+      expect(saves).toBeGreaterThan(0);
       const measure = (row: typeof rows[number]) => {
         const size = Number(row.font.match(/\d+/)?.[0] ?? 10), w = row.text.length * size * 0.55;
         const left = row.align === "left" || row.align === "start" ? row.x : row.align === "right" ? row.x - w : row.x - w / 2;
@@ -76,10 +70,15 @@ describe("Heroes guide canvas", () => {
         const name = `${hero.name}:`, power = getHeroPowerDescriptionById(hero.id);
         const nameRows = measured.filter(({ row }) => row.text === name);
         const powerRows = measured.filter(({ row }) => row.text === power);
-        expect(nameRows).toHaveLength(1);
-        expect(powerRows).toHaveLength(1);
-        expect(nameRows[0].row.y).toBe(powerRows[0].row.y);
-        expect(nameRows[0].bounds.right).toBeLessThan(powerRows[0].bounds.left);
+        if (section === 0) {
+          expect(nameRows).toHaveLength(1);
+          expect(powerRows).toHaveLength(1);
+          expect(nameRows[0].row.y).toBe(powerRows[0].row.y);
+          expect(nameRows[0].bounds.right).toBeLessThan(powerRows[0].bounds.left);
+        } else {
+          expect(nameRows).toHaveLength(0);
+          expect(powerRows).toHaveLength(0);
+        }
       }
       for (let a = 0; a < measured.length; a++) for (let b = a + 1; b < measured.length; b++) {
         const first = measured[a], second = measured[b];
@@ -93,9 +92,11 @@ describe("Heroes guide canvas", () => {
         expect(bounds.left, row.text).toBeGreaterThanOrEqual(24);
         expect(bounds.right, row.text).toBeLessThanOrEqual(936);
         if (width === 375) expect(bounds.size, row.text).toBeGreaterThanOrEqual(heroText(row.text) ? 25 : 34);
-        if (heroText(row.text)) {
+        if (section === 0 && heroText(row.text)) {
           expect(bounds.top).toBeGreaterThanOrEqual(body.y);
           expect(bounds.bottom).toBeLessThanOrEqual(body.y + body.height);
+        } else {
+          expect(bounds.bottom <= body.y || bounds.top >= body.y + body.height, row.text).toBe(true);
         }
       }
       expect(body.y + body.height).toBeLessThan(footer.bounds.top);
