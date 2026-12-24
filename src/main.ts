@@ -1,6 +1,8 @@
 // Super Kitties — Kitty Rescue
 // 1- or 2-player canvas game. Pick a hero, chase the wandering kittens, save them all.
 import { ARROW_CONTROLS, CHARACTERS, createGameplayClock, expireMoonlightPower, GAMEPLAY_TIMING, rescueKittensInRadius, selectCharacter, WASD_CONTROLS, type Character, type Controls } from "./gameplay";
+import { addLifetimeRescues, LIFETIME_RESCUES_INK, LIFETIME_RESCUES_Y, readLifetimeRescues } from "./extras/lifetimeRescues";
+import { awardFirstKittenSticker, FIRST_KITTEN_STICKER_DURATION_MS, FIRST_KITTEN_STICKER_INK, FIRST_KITTEN_STICKER_MESSAGE, FIRST_KITTEN_STICKER_TEXT } from "./extras/firstKittenSticker";
 import { createPauseController } from "./game/pause";
 import { handleGuideKey } from "./keyboardGuide";
 import { getSelectionMovementHint } from "./selectionMovementHint";
@@ -19,6 +21,25 @@ import { computeLayout } from "./layout";
 import { readHelpPreference, writeHelpPreference, shouldToggleHelp } from "./helpPreference";
 import { countKittens } from "./game/kittenCounts";
 import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } from "./game/lastKittenCue";
+import { isKittenNameVisible, KITTEN_NAMES } from "./extras/kittenNames";
+import { formatLevelBanner } from "./extras/levelNames";
+import { BUBBLE_EDGE, BUBBLE_FILL, getHeroSpeechBubble, isHeroSpeechVisible, separateHeroSpeechBubbles } from "./extras/heroSpeech";
+import { advanceKittenSpeech, createKittenSpeechState, KITTEN_SPEECH_EDGE, KITTEN_SPEECH_FILL, KITTEN_SPEECH_INK } from "./game/kittenSpeech";
+import { advanceBossSpeech, BUBBLE_EDGE as BOSS_BUBBLE_EDGE, BUBBLE_FILL as BOSS_BUBBLE_FILL, BUBBLE_FONT_SIZE, BUBBLE_INK, createBossSpeechState, type BossSpeechState } from "./extras/bossSpeech";
+import { LINE_INK, TITLE_GREETING_Y, getTitleGreeting } from "./extras/titleGreeting";
+import { drawTitleTip, getTitleTip } from "./extras/titleTip";
+import { getTitleLetterBaselines } from "./extras/titleLetterHop";
+import { CAPE_COLOURS, getCapeColour, nextCapeColourIndex, readCapeColourIndex, writeCapeColourIndex, type DressUpPlayer } from "./extras/capeColour";
+import { drawHeroHat, HATS, nextHatIndex, readHatIndex, writeHatIndex } from "./extras/heroHat";
+import { advancePawPrints, createPawPrintState, getVisiblePawPrints, PAW_PRINT_LIFETIME_MS, PAW_PRINT_SIZE, type PawPrintState } from "./extras/pawPrints";
+import { PAW_PRINT_DRESS_UP_STORAGE_KEY, resolvePawPrintCape } from "./extras/pawPrintCape";
+import { isTopScoresPictureKey, SAVED_TEXT, TOP_SCORES_HINT, TOP_SCORES_HINT_Y, saveTopScoresPicture, shouldSaveTopScoresPicture } from "./extras/saveTopScoresPicture";
+import { SAVE_PICTURE_KEY, SAVED_TEXT as PAUSED_PICTURE_SAVED_TEXT, savePausedPicture, shouldSavePausedPicture } from "./extras/savePausedPicture";
+import { HERO_PICTURE_HINT, HERO_PICTURE_HINT_Y, isSaveHeroPictureKey, saveHeroPicture, SAVED_TEXT as HERO_PICTURE_SAVED_TEXT } from "./extras/saveHeroPicture";
+import { createHoldPauseView, HOLD_PAUSE_VIEW_HINT, HOLD_PAUSE_VIEW_HINT_FONT_SIZE, HOLD_PAUSE_VIEW_HINT_INK, HOLD_PAUSE_VIEW_HINT_Y } from "./extras/holdPauseView";
+import { awardTwoHeroSticker, TWO_HERO_STICKER_DURATION_MS, TWO_HERO_STICKER_INK, TWO_HERO_STICKER_MESSAGE } from "./extras/twoHeroSticker";
+import { ALL_HEROES_STICKER_DURATION_MS, ALL_HEROES_STICKER_INK, ALL_HEROES_STICKER_MESSAGE, recordPlayedHeroes } from "./extras/allHeroesSticker";
+import { drawStickerAlbum, readEarnedStickers, type StorageLike } from "./extras/stickerAlbum";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -61,7 +82,7 @@ window.addEventListener("resize", updateResponsiveLayout);
 window.addEventListener("orientationchange", updateResponsiveLayout);
 window.addEventListener("resize", () => requestAnimationFrame(updateResponsiveLayout));
 updateResponsiveLayout();
-const ctx = canvas.getContext("2d")!;
+let ctx = canvas.getContext("2d")!;
 let pauseOverlay = false;
 let pauseCountdown: number | null = null;
 const gameplayClock = createGameplayClock(() => performance.now());
@@ -79,7 +100,7 @@ const pauseController = createPauseController({
     score = 0;
     scoreEl.textContent = "0";
     resumeThemeMusic();
-    state = "mode-select";
+    enterModeSelect();
     syncGameplayHelpVisibility();
   },
   onBlur: () => { keys.clear(); justPressed.clear(); },
@@ -90,6 +111,7 @@ const pauseController = createPauseController({
   syncGameplayHelpVisibility();
   },
 });
+const pauseView = createHoldPauseView();
 function gameplayNow(): number { return gameplayClock.now(); }
 
 const W = canvas.width;
@@ -219,10 +241,28 @@ type Particle = Vec & {
 // --- State ---------------------------------------------------------------
 
 let state: GameState = "mode-select";
+let playStartedAt = 0;
+let currentTitleTip = getTitleTip(safeTitleTipStorage());
+let titleVisibleAt = performance.now();
 const lowFlash = createLowFlashPreference();
 const highContrast = createHighContrastPreference();
 let headerFeedback = "";
 let headerFeedbackUntil = 0;
+type HeaderMessage = { text: string; duration: number; look: { ink?: string; size?: string } };
+let shownHeaderMessage: HeaderMessage | null = null;
+let queuedHeaderFeedback: HeaderMessage[] = [];
+/** Pictures and stickers wait for their turn. */
+function queueHeaderFeedback(text: string, duration: number, look: HeaderMessage["look"] = {}): void {
+  queuedHeaderFeedback.push({ text, duration, look });
+}
+/** Settings answer at once. A message they interrupt comes back for the rest of its time. */
+function showSettingFeedback(text: string, duration: number): void {
+  const now = performance.now();
+  if (shownHeaderMessage && now < headerFeedbackUntil) queuedHeaderFeedback.unshift({ ...shownHeaderMessage, duration: headerFeedbackUntil - now });
+  shownHeaderMessage = null;
+  headerFeedback = text;
+  headerFeedbackUntil = now + duration;
+}
 let muted = readSoundMutedPreference();
 let volumeLevels = readAudioVolumeLevels();
 let volumeFeedback = "";
@@ -256,10 +296,16 @@ let charSelectingPlayer = 0;
 const randomUndo = new RandomHeroUndo();
 let p1Char: Character | null = null;
 let p2Char: Character | null = null;
+let p1CapeIndex = 0;
+let p2CapeIndex = 0;
+let p1HatIndex = 0;
+let p2HatIndex = 0;
 
 const players: Hero[] = [];
+let pawPrintState: PawPrintState = createPawPrintState();
 const kittens: Kitten[] = [];
 let lastKittenCue = createLastKittenCueState();
+let kittenSpeech = createKittenSpeechState();
 let nextKittenId = 1;
 const particles: Particle[] = [];
 
@@ -268,6 +314,7 @@ let level = 1;
 let isNight = false;
 let levelBannerUntil = 0;
 let boss: Boss | null = null;
+let bossSpeech: BossSpeechState = createBossSpeechState();
 const BOSS_RADIUS = 26;
 const BOSS_BASE_SPEED = 2.4;
 const BOSS_INVULN_MS = 5_000;
@@ -426,22 +473,49 @@ const justPressed = new Set<string>();
 const GAME_KEYS = new Set([
   "arrowup", "arrowdown", "arrowleft", "arrowright",
   "w", "a", "s", "d",
-  "enter", " ", "1", "2", "escape",
+  "enter", " ", "1", "2", "escape", "y",
 ]);
 const volumeKeys = new Set(["j", "k", "u", "i"]);
 window.addEventListener("keydown", (e) => {
   const target = e.target;
   const editing = state === "score-entry" || (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
   const preferenceScreen = state === "mode-select" ? "title" : state === "character-select" ? "picker" : pauseController.paused ? "paused" : state === "playing" ? "playing" : "other";
+  const titleScores = titleScoreEntries();
+  if (isTopScoresPictureKey(e) && (editing || state !== "mode-select" || guideOpen || titleScores.length === 0)) return;
+  if (!editing && shouldSaveTopScoresPicture(e, state === "mode-select" && !guideOpen ? "title" : "other", titleScores.length > 0)) {
+    saveTopScoresPicture({
+      entries: titleScores,
+      capture: captureTopScoresPicture,
+      download: downloadPicture,
+      onSaved: () => queueHeaderFeedback(SAVED_TEXT, 3000),
+    });
+    e.preventDefault(); return;
+  }
+  if (state === "character-select" && isSaveHeroPictureKey(e.key, e.repeat, e.ctrlKey, e.metaKey, e.altKey) && !editing) {
+    const highlighted = CHARACTERS[charSelectIdx];
+    queueHeaderFeedback(HERO_PICTURE_SAVED_TEXT, 3000);
+    void saveHeroPicture({
+      canvas,
+      heroName: highlighted.name,
+      drawHero: (pictureCtx) => {
+        pictureCtx.save();
+        pictureCtx.translate(canvas.width / 2, canvas.height / 2 + 30);
+        pictureCtx.scale(2.4, 2.4);
+        const previous = ctx;
+        ctx = pictureCtx;
+        try { drawHeroBody(highlighted, 1); } finally { ctx = previous; }
+        pictureCtx.restore();
+      },
+    });
+    e.preventDefault(); return;
+  }
   if (highContrast.toggle(preferenceScreen, e)) {
-    headerFeedback = `High Contrast ${highContrast.enabled ? "On" : "Off"}`;
-    headerFeedbackUntil = performance.now() + 1800;
+    showSettingFeedback(`High Contrast ${highContrast.enabled ? "On" : "Off"}`, 1800);
     if (state === "mode-select" && !themeMusic) ensureThemeMusic();
     e.preventDefault(); return;
   }
   if (lowFlash.toggle(preferenceScreen, e)) {
-    headerFeedback = `Low Flash ${lowFlash.enabled ? "On" : "Off"}`;
-    headerFeedbackUntil = performance.now() + 1800;
+    showSettingFeedback(`Low Flash ${lowFlash.enabled ? "On" : "Off"}`, 1800);
     if (state === "mode-select" && !themeMusic) ensureThemeMusic();
     e.preventDefault(); return;
   }
@@ -453,6 +527,22 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   const k = e.key.toLowerCase();
+  if (!editing && shouldSavePausedPicture(e, pauseController.paused, state === "playing" && !pauseController.confirmingRestart && !pauseController.confirmingReturnToTitle && pauseController.countdown === null)) {
+    const picture = document.createElement("canvas");
+    picture.width = W;
+    picture.height = H;
+    const pictureContext = picture.getContext("2d");
+    if (pictureContext) {
+      const visibleContext = ctx;
+      try { ctx = pictureContext; renderPlaying(); } finally { ctx = visibleContext; }
+      const started = savePausedPicture({ canvas: picture, now: new Date(), createObjectURL: blob => URL.createObjectURL(blob), revokeObjectURL: url => URL.revokeObjectURL(url), download: (url, filename) => {
+        const link = document.createElement("a"); link.href = url; link.download = filename; link.click();
+      }});
+      if (started) queueHeaderFeedback(PAUSED_PICTURE_SAVED_TEXT, 3000);
+    }
+    e.preventDefault(); return;
+  }
+  if (pauseView.handleKeyDown(e, state === "playing" && pauseController.paused && !pauseController.confirmingRestart && !pauseController.confirmingReturnToTitle && pauseController.countdown === null)) return;
   if (shouldToggleHelp({ key: e.key, repeat: e.repeat, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, shiftKey: e.shiftKey, activePlay: state === "playing" && !pauseController.paused && pauseController.countdown === null })) {
     gameplayHelpVisible = !gameplayHelpVisible;
     syncGameplayHelpVisibility();
@@ -469,7 +559,7 @@ window.addEventListener("keydown", (e) => {
       updateAudioLevels();
       volumeFeedback = `${channel === "music" ? "Music" : "Effects"} ${volumeLevels[channel]}%`;
       volumeFeedbackUntil = performance.now() + 1400;
-      headerFeedback = volumeFeedback; headerFeedbackUntil = volumeFeedbackUntil;
+      showSettingFeedback(volumeFeedback, 1400);
     }
     if (state === "mode-select" && !themeMusic) ensureThemeMusic();
     e.preventDefault(); return;
@@ -492,6 +582,14 @@ window.addEventListener("keydown", (e) => {
     if (GAME_KEYS.has(k)) e.preventDefault();
     return;
   }
+  if (state === "character-select" && k === "x" && !editing && !e.ctrlKey && !e.metaKey && !e.altKey && charSelectingPlayer < mode) {
+    const player = (charSelectingPlayer + 1) as DressUpPlayer;
+    const index = nextCapeColourIndex(player === 1 ? p1CapeIndex : p2CapeIndex);
+    if (player === 1) p1CapeIndex = index; else p2CapeIndex = index;
+    writeCapeColourIndex(safeCapeStorage(), player, index);
+    e.preventDefault(); return;
+  }
+  if (k === "y" && (e.ctrlKey || e.metaKey || e.altKey || editing || state !== "character-select")) return;
   if (pauseController.paused && !pauseController.confirmingRestart && !pauseController.confirmingReturnToTitle && k !== "p" && k !== "c" && k !== "r" && k !== "t") {
     keys.delete(k);
     justPressed.delete(k);
@@ -506,8 +604,9 @@ window.addEventListener("keydown", (e) => {
   if (GAME_KEYS.has(k)) e.preventDefault();
 });
 const volumeKeysHeld = new Set<string>();
-window.addEventListener("keyup", (e) => { keys.delete(e.key.toLowerCase()); volumeKeysHeld.delete(e.key.toLowerCase()); pauseController.handleKeyUp(e); });
+window.addEventListener("keyup", (e) => { keys.delete(e.key.toLowerCase()); volumeKeysHeld.delete(e.key.toLowerCase()); pauseView.handleKeyUp(e); pauseController.handleKeyUp(e); });
 window.addEventListener("blur", () => {
+  pauseView.clear();
   volumeKeysHeld.clear();
   if (state !== "playing") return;
   pauseController.handleBlur();
@@ -760,6 +859,8 @@ function moveWithCollision(
 }
 
 function startGame(restartPaused = false): void {
+  pauseView.clear();
+  if (!restartPaused && awardTwoHeroSticker(mode)) queueHeaderFeedback(TWO_HERO_STICKER_MESSAGE, TWO_HERO_STICKER_DURATION_MS, { ink: TWO_HERO_STICKER_INK });
   for (const hero of players) stopLoopAudio(hero.powerLoop);
   stopBeamSound();
   if (restartPaused) {
@@ -772,7 +873,11 @@ function startGame(restartPaused = false): void {
   justPressed.clear();
   keys.clear();
   players.length = 0;
+  pawPrintState = createPawPrintState();
   const charsToUse: Character[] = mode === 1 ? [p1Char!] : [p1Char!, p2Char!];
+  if (!restartPaused && recordPlayedHeroes(charsToUse.map((hero) => hero.id), CHARACTERS.map((hero) => hero.id), safeHeroStorage())) {
+    queueHeaderFeedback(ALL_HEROES_STICKER_MESSAGE, ALL_HEROES_STICKER_DURATION_MS, { ink: ALL_HEROES_STICKER_INK });
+  }
   const startPositions: Vec[] = mode === 1
     ? [{ x: W / 2, y: H / 2 }]
     : [{ x: W * 0.32, y: H / 2 }, { x: W * 0.68, y: H / 2 }];
@@ -784,7 +889,7 @@ function startGame(restartPaused = false): void {
       vy: 0,
       facing: 1,
       bounce: 0,
-      character: charsToUse[i],
+      character: getCapeColour(charsToUse[i], i === 0 ? p1CapeIndex : p2CapeIndex),
       controls: i === 0 ? ARROW_CONTROLS : WASD_CONTROLS,
       label: `P${i + 1}`,
       lockedTarget: null,
@@ -807,10 +912,13 @@ function startGame(restartPaused = false): void {
   spawnKittens();
   // Day = Mr. Puppypaws, Night = the Cat Burglar — every level has a boss.
   boss = makeBoss(isNight ? "burglar" : "puppy");
+  bossSpeech = createBossSpeechState();
   // Theme song is for the menus; gameplay has its own ambient sounds.
   pauseThemeMusic();
   state = "playing";
+  playStartedAt = gameplayNow();
   lastKittenCue = createLastKittenCueState();
+  kittenSpeech = createKittenSpeechState();
   syncGameplayHelpVisibility();
   if (restartPaused) pauseController.setPaused(true);
 }
@@ -865,11 +973,24 @@ function awardPoints(amount: number, atX: number, atY: number): void {
 function catchKitten(k: Kitten): void {
   if (k.saved) return;
   k.saved = true;
+  addLifetimeRescues(1, safeLifetimeRescueStorage());
   const now = gameplayNow();
+  showFirstKittenSticker();
   awardPoints(pointsForKitten(k, now), k.x, k.y);
   rescueChime();
   emitRescueBurst(k.x, k.y);
   checkLevelComplete();
+}
+
+function showFirstKittenSticker(): void {
+  let storage: Storage;
+  try {
+    storage = window.localStorage;
+  } catch {
+    return;
+  }
+  if (!awardFirstKittenSticker(storage)) return;
+  queueHeaderFeedback(FIRST_KITTEN_STICKER_MESSAGE, FIRST_KITTEN_STICKER_DURATION_MS, { ink: FIRST_KITTEN_STICKER_INK, size: FIRST_KITTEN_STICKER_TEXT });
 }
 
 function checkLevelComplete(): void {
@@ -887,6 +1008,7 @@ function checkLevelComplete(): void {
   } else {
     intermissionEndsAt = gameplayNow() + INTERMISSION_MS;
     state = "intermission";
+    kittenSpeech = createKittenSpeechState();
     syncGameplayHelpVisibility();
     setTimeout(advanceLevel, INTERMISSION_MS);
   }
@@ -898,8 +1020,10 @@ function activatePower(p: Hero): void {
     p.activePower = { kind: "moonlight", endsAt: now + GAMEPLAY_TIMING.moonlightDurationMs };
     playOneShot(sparksPowerupUrl);
     const rescued = rescueKittensInRadius(p, kittens);
+    if (rescued.length) addLifetimeRescues(rescued.length, safeLifetimeRescueStorage());
     for (const k of rescued) {
       const kitten = k as Kitten;
+      showFirstKittenSticker();
       awardPoints(pointsForKitten(kitten, now), kitten.x, kitten.y);
       rescueChime();
       emitRescueBurst(kitten.x, kitten.y);
@@ -1032,7 +1156,7 @@ function updateScoreEntry(): void {
     // After submission, ENTER returns to mode-select for a fresh game.
     if (consumeJust("enter") || consumeJust(" ") || consumeJust("escape")) {
       scoreEntry = null;
-      state = "mode-select";
+      enterModeSelect();
     }
   }
 }
@@ -1054,11 +1178,40 @@ function updateModeSelect(): void {
     randomUndo.clear();
     p1Char = null;
     p2Char = null;
+    p1CapeIndex = readCapeColourIndex(safeCapeStorage(), 1);
+    p2CapeIndex = readCapeColourIndex(safeCapeStorage(), 2);
+    p1HatIndex = readHatIndex(1, safeHeroStorage() ?? undefined);
+    p2HatIndex = readHatIndex(2, safeHeroStorage() ?? undefined);
   }
 }
 
 function safeHeroStorage(): Pick<Storage, "getItem" | "setItem"> | null {
   try { return window.localStorage; } catch { return null; }
+}
+function safeCapeStorage(): Pick<Storage, "getItem" | "setItem"> | null {
+  try { return window.localStorage; } catch { return null; }
+}
+
+function safeTitleTipStorage(): Pick<Storage, "getItem" | "setItem"> | null {
+  try { return window.localStorage; } catch { return null; }
+}
+
+function enterModeSelect(): void {
+  currentTitleTip = getTitleTip(safeTitleTipStorage());
+  titleVisibleAt = performance.now();
+  state = "mode-select";
+}
+
+function safeLifetimeRescueStorage(): Pick<Storage, "getItem" | "setItem"> | undefined {
+  try { return window.localStorage; } catch { return undefined; }
+}
+
+function readPawPrintCape(heroCape: string, player: number): string {
+  try {
+    return resolvePawPrintCape(heroCape, window.localStorage.getItem(PAW_PRINT_DRESS_UP_STORAGE_KEY), player);
+  } catch {
+    return heroCape;
+  }
 }
 
 function isCharTaken(idx: number): boolean {
@@ -1066,6 +1219,16 @@ function isCharTaken(idx: number): boolean {
 }
 
 function updateCharSelect(): void {
+  if (consumeJust("y")) {
+    const player = charSelectingPlayer === 0 ? 1 : 2;
+    if (player === 1) {
+      p1HatIndex = nextHatIndex(p1HatIndex);
+      writeHatIndex(1, p1HatIndex, safeHeroStorage() ?? undefined);
+    } else {
+      p2HatIndex = nextHatIndex(p2HatIndex);
+      writeHatIndex(2, p2HatIndex, safeHeroStorage() ?? undefined);
+    }
+  }
   if (consumeJust("escape")) {
     const restoredIndex = randomUndo.undo(charSelectingPlayer);
     if (restoredIndex !== null) {
@@ -1080,7 +1243,7 @@ function updateCharSelect(): void {
       charSelectingPlayer = 0;
       charSelectIdx = prevIdx >= 0 ? prevIdx : 0;
     } else {
-      state = "mode-select";
+      enterModeSelect();
     }
     return;
   }
@@ -1131,7 +1294,7 @@ function updatePlaying(): void {
     stopBeamSound();
     for (const p of players) endPower(p);
     resumeThemeMusic();
-    state = "mode-select";
+    enterModeSelect();
     return;
   }
 
@@ -1151,6 +1314,13 @@ function updatePlaying(): void {
     p.y = Math.max(HERO_RADIUS, Math.min(H - HERO_RADIUS, p.y + p.vy));
     p.bounce += Math.hypot(p.vx, p.vy) * 0.08;
   });
+  advancePawPrints(pawPrintState, players.map((p, index) => ({
+    id: `p${index}`,
+    x: p.x,
+    y: p.y,
+    cape: readPawPrintCape(p.character.cape, index + 1),
+    bitsyTrail: p.activePower?.kind === "bitsy-trail",
+  })), now);
 
   // Power-up pickup — only players without an active power can grab one.
   // Iterate backwards so we can splice out collected orbs safely.
@@ -1511,6 +1681,7 @@ function advanceLevel(): void {
   spawnKittens();
   // Day = Mr. Puppypaws, Night = the Cat Burglar.
   boss = makeBoss(isNight ? "burglar" : "puppy");
+  bossSpeech = createBossSpeechState();
   // Make sure transient gameplay state is fully reset for the new level.
   for (const p of players) endPower(p);
   powerUps.length = 0;
@@ -1519,6 +1690,7 @@ function advanceLevel(): void {
   // Auto-spawn one fresh power-up the moment the level begins.
   nextPowerUpSpawnTime = gameplayNow();
   state = "playing";
+  kittenSpeech = createKittenSpeechState();
   syncGameplayHelpVisibility();
 }
 
@@ -1753,6 +1925,14 @@ function emitBossCaughtBurst(x: number, y: number): void {
 // --- Render --------------------------------------------------------------
 
 function render(): void {
+  const now = performance.now();
+  if (now >= headerFeedbackUntil) shownHeaderMessage = null;
+  if (now >= headerFeedbackUntil && queuedHeaderFeedback.length > 0) {
+    const next = queuedHeaderFeedback.shift()!;
+    headerFeedback = next.text;
+    headerFeedbackUntil = now + next.duration;
+    shownHeaderMessage = next;
+  }
   const showCounts = state === "playing" || state === "intermission";
   if (kittenCountsEl.hidden === showCounts) { kittenCountsEl.hidden = !showCounts; updateResponsiveLayout(); }
   if (showCounts) {
@@ -1761,8 +1941,12 @@ function render(): void {
     if (kittenCountsEl.textContent !== label) { kittenCountsEl.textContent = label; updateResponsiveLayout(); }
   }
   const titleEl = document.getElementById("title");
-  const titleText = performance.now() < headerFeedbackUntil ? headerFeedback : "Super Kitties 🦸‍♀️";
+  const titleText = now < headerFeedbackUntil ? headerFeedback : "Super Kitties 🦸‍♀️";
   if (titleEl && titleEl.textContent !== titleText) titleEl.textContent = titleText;
+  if (titleEl) {
+    titleEl.style.color = shownHeaderMessage?.look.ink ?? "";
+    titleEl.style.fontSize = shownHeaderMessage?.look.size ?? "";
+  }
   const smallTitle = document.getElementById("small-title");
   const smallStatus = document.getElementById("small-status");
   const pauseConfirmationHint = pauseController.confirmingRestart || pauseController.confirmingReturnToTitle ? "Enter confirm · Escape cancel" : "P resume · C countdown · R restart · T title";
@@ -1777,7 +1961,7 @@ function render(): void {
     renderIntermissionOverlay();
   } else if (state === "score-entry") renderScoreEntry();
   else renderPlaying();
-  if (pauseOverlay && state === "playing") renderPauseOverlay();
+  if (pauseOverlay && state === "playing" && !pauseView.held) renderPauseOverlay();
 }
 
 function renderPauseOverlay(): void {
@@ -1809,10 +1993,15 @@ function renderPauseOverlay(): void {
     ctx.font = "bold 20px system-ui, sans-serif";
     ctx.fillStyle = "#ffe38a";
     ctx.fillText(pauseController.confirmingRestart ? "Restart? Enter: yes   Escape: cancel" : pauseController.confirmingReturnToTitle ? "Return to title? Enter: yes   Escape: cancel" : "P: resume   C: countdown   R: restart   T: title", W / 2, H / 2 + 52);
+    ctx.font = "16px system-ui, sans-serif";
+    ctx.fillText(`${SAVE_PICTURE_KEY.toUpperCase()} save picture`, W / 2, 522);
     ctx.font = "bold 17px system-ui, sans-serif"; ctx.fillStyle = "#fff";
     ctx.fillText(`Music ${volumeLevels.music}% (J/K) · Effects ${volumeLevels.effects}% (U/I)`, W / 2, H / 2 + 75);
     ctx.fillText(`High Contrast ${highContrast.enabled ? "On" : "Off"} (V)`, W / 2, H / 2 + 95);
     ctx.fillText(`Low Flash ${lowFlash.enabled ? "On" : "Off"} (F)`, W / 2, H / 2 + 117);
+    ctx.font = `${HOLD_PAUSE_VIEW_HINT_FONT_SIZE}px system-ui, sans-serif`;
+    ctx.fillStyle = HOLD_PAUSE_VIEW_HINT_INK;
+    ctx.fillText(HOLD_PAUSE_VIEW_HINT, W / 2, HOLD_PAUSE_VIEW_HINT_Y);
   }
   if (mode === 2) {
     const legendY = H / 2 + 145;
@@ -2006,19 +2195,74 @@ function roundRect(x: number, y: number, w: number, h: number, r: number): void 
   ctx.closePath();
 }
 
+function drawKittenSpeech(kitten: Kitten, line: string): void {
+  ctx.save();
+  ctx.font = "bold 16px system-ui";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const width = Math.max(92, ctx.measureText(line).width + 24);
+  const height = 34;
+  const left = Math.max(10, Math.min(W - 10 - width, kitten.x - width / 2));
+  const above = kitten.y - 42 - height;
+  const top = above >= 10 ? above : Math.min(H - 10 - height - 9, kitten.y + 32);
+  roundRect(left, top, width, height, 10);
+  ctx.fillStyle = KITTEN_SPEECH_FILL;
+  ctx.strokeStyle = KITTEN_SPEECH_EDGE;
+  ctx.lineWidth = 2;
+  ctx.fill();
+  ctx.stroke();
+  const tailX = Math.max(left + 15, Math.min(left + width - 15, kitten.x));
+  ctx.beginPath();
+  if (above >= 10) {
+    ctx.moveTo(tailX - 6, top + height - 1);
+    ctx.lineTo(tailX, top + height + 8);
+    ctx.lineTo(tailX + 6, top + height - 1);
+  } else {
+    ctx.moveTo(tailX - 6, top + 1);
+    ctx.lineTo(tailX, top - 8);
+    ctx.lineTo(tailX + 6, top + 1);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = KITTEN_SPEECH_INK;
+  ctx.fillText(line, left + width / 2, top + height / 2);
+  ctx.restore();
+}
+
 function renderModeSelect(): void {
   drawTitleBackground();
   if (guideOpen) { drawKeyboardGuide(); return; }
+
+  const lifetimeRescues = readLifetimeRescues(safeLifetimeRescueStorage());
+  if (lifetimeRescues > 0) {
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "bold 18px system-ui";
+    ctx.fillStyle = LIFETIME_RESCUES_INK;
+    ctx.fillText(`Kittens home safe: ${lifetimeRescues}`, W / 2, LIFETIME_RESCUES_Y);
+    ctx.restore();
+  }
+
+  let stickerStorage: StorageLike | null = null;
+  try { stickerStorage = window.localStorage; } catch { /* Storage can be unavailable. */ }
+  drawStickerAlbum(ctx, readEarnedStickers(stickerStorage));
 
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
   ctx.fillStyle = "#fff";
   ctx.font = "bold 64px system-ui";
-  ctx.fillText("SUPER KITTIES", W / 2, 100);
+  drawHoppingTitleLine("SUPER KITTIES", 100, performance.now() - titleVisibleAt);
   ctx.fillStyle = "#ffd0e8";
   ctx.font = "bold 28px system-ui";
-  ctx.fillText("Kitty Rescue!", W / 2, 150);
+  drawHoppingTitleLine("Kitty Rescue!", 150, performance.now() - titleVisibleAt);
+  drawTitleTip(ctx, currentTitleTip, W);
+
+  ctx.fillStyle = LINE_INK;
+  ctx.font = "bold 18px system-ui";
+  ctx.fillText(getTitleGreeting(new Date().getHours()), W / 2, TITLE_GREETING_Y);
 
   ctx.fillStyle = "#fff";
   ctx.font = "bold 22px system-ui";
@@ -2050,9 +2294,64 @@ function renderModeSelect(): void {
   // Keep both canvas prompts above the fixed DOM footer, including when #help wraps.
   ctx.fillText("← → to choose  ·  ENTER to continue", W / 2, H - 132);
   ctx.fillText("H  ·  KEYBOARD GUIDE", W / 2, H - 96);
+  if (titleScoreEntries().length > 0) {
+    ctx.fillStyle = "#fff"; ctx.font = "16px system-ui";
+    ctx.fillText(TOP_SCORES_HINT, W / 2, TOP_SCORES_HINT_Y);
+  }
   drawVolumeStatus();
   ctx.fillStyle = "#fff"; ctx.font = "bold 16px system-ui";
   ctx.fillText(`High Contrast ${highContrast.enabled ? "On" : "Off"} (V)   ·   Low Flash ${lowFlash.enabled ? "On" : "Off"} (F)`, W / 2, H - 42);
+}
+
+function drawHoppingTitleLine(text: string, baselineY: number, elapsedMs: number): void {
+  const characters = Array.from(text);
+  const advances = characters.map(character => ctx.measureText(character).width);
+  const width = advances.reduce((total, advance) => total + advance, 0);
+  let x = W / 2 - width / 2;
+  const baselines = getTitleLetterBaselines(text, baselineY, elapsedMs, motionPreference);
+  ctx.textAlign = "left";
+  for (let index = 0; index < characters.length; index++) {
+    if (characters[index] !== " ") ctx.fillText(characters[index], x, baselines[index]);
+    x += advances[index];
+  }
+  ctx.textAlign = "center";
+}
+
+function titleScoreEntries(): ScoreboardEntry[] {
+  const board = loadScoreboard();
+  return (modeSelectIdx === 0 ? board.p1 : board.p2).slice(0, 5);
+}
+
+function captureTopScoresPicture(entries: readonly ScoreboardEntry[]): HTMLCanvasElement {
+  const picture = document.createElement("canvas");
+  picture.width = 960; picture.height = 640;
+  const pictureCtx = picture.getContext("2d")!;
+  pictureCtx.fillStyle = "#171b45"; pictureCtx.fillRect(0, 0, 960, 640);
+  pictureCtx.textAlign = "center"; pictureCtx.textBaseline = "middle";
+  pictureCtx.fillStyle = "#ffd166"; pictureCtx.font = "bold 34px system-ui";
+  pictureCtx.fillText("TOP FIVE SCORES", 480, 112);
+  pictureCtx.fillStyle = "#cbd4ff"; pictureCtx.font = "18px system-ui";
+  pictureCtx.fillText(modeSelectIdx === 0 ? "1 PLAYER" : "2 PLAYERS", 480, 150);
+  pictureCtx.fillStyle = "#fff"; pictureCtx.font = "bold 22px system-ui";
+  entries.slice(0, 5).forEach((entry, index) => {
+    const y = 190 + index * 72;
+    pictureCtx.textAlign = "left"; pictureCtx.fillText(`${index + 1}. ${entry.name}`, 230, y);
+    pictureCtx.textAlign = "right"; pictureCtx.fillText(entry.score.toLocaleString(), 730, y);
+    pictureCtx.textAlign = "center"; pictureCtx.font = "16px system-ui"; pictureCtx.fillStyle = "#cbd4ff";
+    pictureCtx.fillText(entry.date, 480, y + 28);
+    pictureCtx.font = "bold 22px system-ui"; pictureCtx.fillStyle = "#fff";
+  });
+  return picture;
+}
+
+function downloadPicture(picture: HTMLCanvasElement, filename: string): void {
+  picture.toBlob(blob => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url; link.download = filename; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  }, "image/png");
 }
 
 function drawVolumeStatus(): void {
@@ -2102,8 +2401,14 @@ function renderCharSelect(): void {
   ctx.fillStyle = "#fff";
   ctx.font = "bold 22px system-ui";
   ctx.fillText(`${hint.text} (${hint.keys.join(" ")}) · R random`, W / 2, 116);
+  ctx.font = "16px system-ui";
+  ctx.fillText(`Y Hat: ${HATS[charSelectingPlayer === 0 ? p1HatIndex : p2HatIndex].name}`, 670, 190);
   ctx.font = "bold 18px system-ui";
   ctx.fillText(getHeroPowerDescriptionById(CHARACTERS[charSelectIdx].id), W / 2, 148);
+  const capeIndex = charSelectingPlayer === 0 ? p1CapeIndex : p2CapeIndex;
+  ctx.fillStyle = "#fff";
+  ctx.font = "16px system-ui";
+  ctx.fillText(`X Cape: ${capeIndex === 0 ? "Original" : CAPE_COLOURS[capeIndex - 1].name}`, 290, 190);
 
   const cardW = 150;
   const cardH = 260;
@@ -2143,7 +2448,9 @@ function renderCharSelect(): void {
     ctx.translate(x + cardW / 2, cardY + cardH / 2 + 30);
     ctx.scale(2.4, 2.4);
     if (taken) ctx.globalAlpha = 0.35;
-    drawHeroBody(c, 1);
+    drawHeroBody(selected && !taken ? getCapeColour(c, capeIndex) : c, 1);
+    const shownPlayer = mode === 2 && taken ? 1 : charSelectingPlayer === 0 ? 1 : 2;
+    drawHeroHat(ctx, c, shownPlayer === 1 ? p1HatIndex : p2HatIndex, 0, 0, 1);
     ctx.globalAlpha = 1;
     ctx.restore();
 
@@ -2163,6 +2470,9 @@ function renderCharSelect(): void {
   ctx.font = "20px system-ui";
   ctx.fillStyle = "#ffe08a";
   ctx.fillText("Menu navigation: ← → choose · ENTER lock in · ESC back", W / 2, H - 96);
+  ctx.fillStyle = "#fff";
+  ctx.font = "16px system-ui";
+  ctx.fillText(HERO_PICTURE_HINT, W / 2, HERO_PICTURE_HINT_Y);
   drawVolumeStatus();
 }
 
@@ -2179,10 +2489,24 @@ function renderPlaying(): void {
     kittens: kittens.map(kitten => ({ id: `k${kitten.id}`, position: { x: kitten.x, y: kitten.y }, saved: kitten.saved })),
   });
   lastKittenCue = cue.state;
+  const speech = advanceKittenSpeech(kittenSpeech, {
+    active: state === "playing",
+    paused: pauseController.paused,
+    deltaMs: gameplayDelta,
+    kittens: kittens.map(kitten => ({ id: String(kitten.id), x: kitten.x, y: kitten.y, saved: kitten.saved })),
+    players: players.map(player => ({ x: player.x, y: player.y })),
+  });
+  kittenSpeech = speech.state;
   ctx.fillStyle = isNight ? "#16093a" : "#cfeeff";
   ctx.fillRect(0, 0, W, H);
   drawCity();
   if (isNight) drawNightOverlay();
+
+  for (let index = 0; index < players.length; index++) {
+    for (const print of getVisiblePawPrints(pawPrintState, `p${index}`, currentGameplayNow)) {
+      drawPawPrint(print.x, print.y, print.color, 1 - (currentGameplayNow - print.createdAt) / PAW_PRINT_LIFETIME_MS);
+    }
+  }
 
   // Power-up item sits on the ground (under everything else).
   for (const orb of powerUps) drawPowerUp(orb);
@@ -2203,7 +2527,13 @@ function renderPlaying(): void {
     if (p.lockedTarget) drawGravityBeam(p, p.lockedTarget);
   }
 
-  for (const k of kittens) drawKitten(k);
+  for (let index = 0; index < kittens.length; index++) {
+    const kitten = kittens[index];
+    drawKitten(kitten);
+    if (!kitten.saved && isKittenNameVisible(kitten, players)) {
+      drawKittenName(KITTEN_NAMES[index] ?? KITTEN_NAMES[index % KITTEN_NAMES.length], kitten);
+    }
+  }
 
   // Cat Burglar sits between kittens and heroes so heroes can render over him.
   if (boss) drawBoss(boss);
@@ -2220,6 +2550,10 @@ function renderPlaying(): void {
 
   for (const pr of particles) drawParticle(pr);
   for (const fs of floatingScores) drawFloatingScore(fs);
+  if (speech.visible && speech.line) {
+    const kitten = kittens.find(candidate => String(candidate.id) === speech.kittenId && !candidate.saved);
+    if (kitten) drawKittenSpeech(kitten, speech.line);
+  }
 
   if (mode === 2) {
     const drawnGroups: Array<{ x: number; y: number; width: number; height: number }> = [];
@@ -2299,7 +2633,37 @@ function renderPlaying(): void {
     ctx.font = "bold 48px system-ui";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(`LEVEL ${level}${isNight ? " — NIGHT" : ""}`, W / 2, H / 2);
+    ctx.fillText(formatLevelBanner(level, isNight), W / 2, H / 2);
+  }
+
+  // Opening lines appear just after the level banner and use the pause-aware game clock.
+  const speechElapsed = currentGameplayNow - playStartedAt;
+  if (isHeroSpeechVisible(speechElapsed)) {
+    const bubbles = separateHeroSpeechBubbles(players.map((player) => getHeroSpeechBubble({ id: player.character.id, x: player.x, y: player.y }, { width: W, height: H })).filter((bubble) => bubble !== null), { width: W, height: H });
+    for (const bubble of bubbles) {
+      if (!bubble) continue;
+      ctx.save();
+      ctx.font = "16px system-ui";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = BUBBLE_EDGE;
+      ctx.fillStyle = BUBBLE_FILL;
+      ctx.beginPath();
+      ctx.roundRect(bubble.x, bubble.y, bubble.width, bubble.height, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(bubble.tailX - 7, bubble.tailY - 1);
+      ctx.lineTo(bubble.tailX, bubble.tailY + 8);
+      ctx.lineTo(bubble.tailX + 7, bubble.tailY - 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#172033";
+      ctx.fillText(bubble.text, bubble.x + bubble.width / 2, bubble.y + bubble.height / 2);
+      ctx.restore();
+    }
   }
 
   // Level-complete banner: only fires when all kittens (and boss, if any) are done.
@@ -2362,6 +2726,16 @@ function drawNightOverlay(): void {
 
 function drawBoss(b: Boss): void {
   const now = gameplayNow();
+  let nearestDistance = Infinity;
+  for (const player of players) nearestDistance = Math.min(nearestDistance, Math.hypot(player.x - b.x, player.y - b.y));
+  const speech = advanceBossSpeech(bossSpeech, {
+    now,
+    kind: b.kind,
+    distance: nearestDistance,
+    caught: b.caught,
+    paused: pauseController.paused,
+  });
+  bossSpeech = speech.state;
   if (b.caught) return;
 
   const clipping = now < b.wallClipUntil;
@@ -2395,6 +2769,28 @@ function drawBoss(b: Boss): void {
   const startX = b.x - (BOSS_HITS_TO_CATCH - 1) * 9;
   for (let i = 0; i < BOSS_HITS_TO_CATCH; i++) {
     drawTinyStar(startX + i * 18, b.y - 50, i < remaining);
+  }
+
+  if (speech.bubble) {
+    const text = speech.bubble.line;
+    ctx.save();
+    ctx.font = `bold ${BUBBLE_FONT_SIZE}px sans-serif`;
+    const width = ctx.measureText(text).width + 24;
+    const height = 30;
+    const x = Math.max(width / 2 + 4, Math.min(W - width / 2 - 4, b.x));
+    const y = Math.max(height / 2 + 4, b.y - 82);
+    ctx.fillStyle = BOSS_BUBBLE_FILL;
+    ctx.strokeStyle = BOSS_BUBBLE_EDGE;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x - width / 2, y - height / 2, width, height, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = BUBBLE_INK;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, x, y);
+    ctx.restore();
   }
 
   // "Invulnerable" pulsing ring while in i-frames.
@@ -2833,6 +3229,22 @@ function drawHeroBody(c: Character, facing: 1 | -1, bobY = 0): void {
   ctx.restore();
 }
 
+function drawPawPrint(x: number, y: number, color: string, opacity: number): void {
+  const size = PAW_PRINT_SIZE;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, opacity)) * 0.75;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.ellipse(x, y + size * 0.2, size * 0.42, size * 0.32, 0, 0, Math.PI * 2);
+  ctx.fill();
+  for (const [toeX, toeY] of [[-0.36, -0.28], [-0.12, -0.48], [0.16, -0.46], [0.4, -0.22]]) {
+    ctx.beginPath();
+    ctx.ellipse(x + toeX * size, y + toeY * size, size * 0.13, size * 0.17, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function drawHero(h: Hero): void {
   ctx.save();
   ctx.translate(h.x, h.y);
@@ -2840,6 +3252,8 @@ function drawHero(h: Hero): void {
   if (size !== 1) ctx.scale(size, size);
   if (highContrast.enabled) drawContrastContours({ kind: "rounded", x: -30, y: -31, width: 60, height: 55, radius: 20 });
   drawHeroBody(h.character, h.facing, motionPreference === "full" ? Math.sin(h.bounce) * 2 : 0);
+  const playerIndex = players.indexOf(h);
+  drawHeroHat(ctx, h.character, playerIndex === 1 ? p2HatIndex : p1HatIndex, 0, 0, 1);
   ctx.restore();
 }
 
@@ -2991,6 +3405,34 @@ function drawKitten(k: Kitten): void {
   ctx.save();
   ctx.translate(k.x + 18, k.y - 28 + (motionPreference === "full" ? Math.sin(k.wiggle * 1.2) * 2 : 0));
   drawHeart(0, 0, 0, 0.55, "#ff7ab8");
+  ctx.restore();
+}
+
+function drawKittenName(name: string, kitten: Kitten): void {
+  const bob = motionPreference === "full" ? Math.sin(kitten.wiggle) * 2 : 0;
+  const y = kitten.y + bob - 34;
+  ctx.save();
+  ctx.font = "16px system-ui";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const width = ctx.measureText(name).width + 16;
+  const height = 24;
+  const left = Math.max(0, Math.min(kitten.x - width / 2, W - width));
+  const top = y - height / 2 < 0
+    ? Math.max(0, kitten.y + bob + 18 - height / 2)
+    : Math.min(y - height / 2, H - height);
+  const labelX = left + width / 2;
+  const labelY = top + height / 2;
+  const radius = 7;
+  ctx.beginPath();
+  ctx.roundRect(left, top, width, height, radius);
+  ctx.fillStyle = "#fff4bd";
+  ctx.fill();
+  ctx.strokeStyle = "#49366f";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = "#172033";
+  ctx.fillText(name, labelX, labelY);
   ctx.restore();
 }
 
