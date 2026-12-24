@@ -567,9 +567,9 @@ window.addEventListener("keydown", (e) => {
   }
   // First keypress unlocks audio and starts the looping theme song.
   ensureThemeMusic();
-  if (guideOpen || state === "mode-select") {
+  if (guideOpen || state === "mode-select" || (pauseController.paused && !pauseController.confirmingRestart && !pauseController.confirmingReturnToTitle && pauseController.countdown === null)) {
     const guideResult = handleGuideKey({
-      screen: guideOpen ? "guide" : "title",
+      screen: guideOpen ? "guide" : pauseController.paused ? "paused" : "title",
       playerCount: mode,
       highlightedPlayerCount: modeSelectIdx === 0 ? 1 : 2,
     }, k, e.repeat);
@@ -1967,6 +1967,7 @@ function render(): void {
   } else if (state === "score-entry") renderScoreEntry();
   else renderPlaying();
   if (pauseOverlay && state === "playing" && !pauseView.held) renderPauseOverlay();
+  if (guideOpen && pauseController.paused && state === "playing") drawKeyboardGuide();
 }
 
 function renderPauseOverlay(): void {

@@ -187,12 +187,25 @@ describe.each([1, 2] as PlayerCount[])("keyboard guide (%i player)", (n) => {
     expect(t.state).toEqual(title(n));
   });
 
-  it.each(["playing", "paused"] as const)("H is a no-op during %s", (screen) => {
+  it("H is a no-op during play", () => {
+    const screen = "playing" as const;
     const s: GuideState = { screen, playerCount: n, highlightedPlayerCount: n };
     for (const k of ["h", "H"]) {
       const r = handleGuideKey(s, k, false);
       expect(r.action).toBe("none");
       expect(r.state).toEqual(s);
+    }
+  });
+
+  it("opens from pause and returns there on either guide exit", () => {
+    const paused: GuideState = { screen: "paused", playerCount: n, highlightedPlayerCount: n };
+    const opened = handleGuideKey(paused, "H", false);
+    expect(opened.action).toBe("open");
+    expect(opened.state).toEqual({ ...paused, screen: "guide", returnTo: "paused" });
+    for (const key of ["h", "Escape"]) {
+      const closed = handleGuideKey(opened.state, key, false);
+      expect(closed.action).toBe("close");
+      expect(closed.state).toEqual(paused);
     }
   });
 

@@ -191,6 +191,16 @@ describe("remembered hero across selection flows", () => {
     game.press("p");
     expect(game.visible()).toContain("PAUSED");
     game.press("h");
+    expect(game.visible()).toContain("KEYBOARD GUIDE");
+    expect(game.visible()).toContain("1/3");
+    game.press("ArrowRight");
+    expect(game.visible()).toContain("2/3");
+    game.press("h");
+    expect(game.visible()).toContain("PAUSED");
+    expect(game.visible()).not.toContain("KEYBOARD GUIDE");
+    game.press("h");
+    expect(game.visible()).toContain("KEYBOARD GUIDE");
+    game.press("Escape");
     expect(game.visible()).toContain("PAUSED");
     expect(game.visible()).not.toContain("KEYBOARD GUIDE");
   });
