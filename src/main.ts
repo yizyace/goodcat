@@ -496,8 +496,12 @@ window.addEventListener("keydown", (e) => {
     if (!e.repeat && (key === "h" || key === "escape")) {
       pickerGuideOpen = false;
       keys.clear(); justPressed.clear();
+      e.preventDefault();
+      return;
     }
-    e.preventDefault();
+    // Keep picker/game controls inside the guide, while leaving browser keys
+    // and the app's independent audio and accessibility shortcuts available.
+    if (GAME_KEYS.has(key) || key === "x" || key === "r" || key === "l" || key === "h") e.preventDefault();
     return;
   }
   const preferenceScreen = state === "mode-select" ? "title" : state === "character-select" ? "picker" : pauseController.paused ? "paused" : state === "playing" ? "playing" : "other";
@@ -1984,7 +1988,7 @@ function render(): void {
   const smallTitle = document.getElementById("small-title");
   const smallStatus = document.getElementById("small-status");
   const pauseConfirmationHint = pauseController.confirmingRestart || pauseController.confirmingReturnToTitle ? "Enter confirm · Escape cancel" : "P resume · C countdown · R restart · T title";
-  const titleHint = `${titleText} · ${guideOpen ? "H/Escape close guide" : state === "mode-select" ? "←/→ players · Enter play · H guide" : state === "character-select" ? "←/→ choose · Enter confirm" : pauseOverlay ? pauseConfirmationHint : "P pause"}`;
+  const titleHint = `${titleText} · ${guideOpen || pickerGuideOpen ? "H/Escape close guide" : state === "mode-select" ? "←/→ players · Enter play · H guide" : state === "character-select" ? "←/→ choose · Enter confirm" : pauseOverlay ? pauseConfirmationHint : "P pause"}`;
   const statusHint = `${volumeFeedback && performance.now() < volumeFeedbackUntil ? volumeFeedback : `Music ${volumeLevels.music}% (J/K) · Effects ${volumeLevels.effects}% (U/I)`} · V contrast ${highContrast.enabled ? "On" : "Off"} · F low flash ${lowFlash.enabled ? "On" : "Off"} · M sound ${muted ? "Off" : "On"}`;
   if (smallTitle && smallTitle.textContent !== titleHint) { smallTitle.textContent = titleHint; updateResponsiveLayout(); }
   if (smallStatus && smallStatus.textContent !== statusHint) { smallStatus.textContent = statusHint; updateResponsiveLayout(); }
