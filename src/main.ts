@@ -540,18 +540,18 @@ window.addEventListener("keydown", (e) => {
   }
   if (highContrast.toggle(preferenceScreen, e)) {
     showSettingFeedback(`High Contrast ${highContrast.enabled ? "On" : "Off"}`, 1800);
-    if (state === "mode-select" && !themeMusic) ensureThemeMusic();
+    if (state === "mode-select" && !muted) ensureThemeMusic();
     e.preventDefault(); return;
   }
   if (lowFlash.toggle(preferenceScreen, e)) {
     showSettingFeedback(`Low Flash ${lowFlash.enabled ? "On" : "Off"}`, 1800);
-    if (state === "mode-select" && !themeMusic) ensureThemeMusic();
+    if (state === "mode-select" && !muted) ensureThemeMusic();
     e.preventDefault(); return;
   }
   if (shouldToggleMute(e.key, e.repeat, editing)) {
     soundController.toggle();
     // A title M press is still a user gesture, so let it unlock the theme.
-    if (state === "mode-select" && !themeMusic) ensureThemeMusic();
+    if (state === "mode-select" && !muted) ensureThemeMusic();
     e.preventDefault();
     return;
   }
@@ -590,11 +590,11 @@ window.addEventListener("keydown", (e) => {
       volumeFeedbackUntil = performance.now() + 1400;
       showSettingFeedback(volumeFeedback, 1400);
     }
-    if (state === "mode-select" && !themeMusic) ensureThemeMusic();
+    if (state === "mode-select" && !muted) ensureThemeMusic();
     e.preventDefault(); return;
   }
-  // First keypress unlocks audio and starts the looping theme song.
-  ensureThemeMusic();
+  // The looping theme belongs to menus. Gameplay key presses must not load it.
+  if (isThemeMusicMenuState() && !muted) ensureThemeMusic();
   if (state === "character-select" && k === "h" && !e.repeat && !editing) {
     pickerGuideOpen = true;
     keys.clear(); justPressed.clear(); e.preventDefault(); return;
@@ -677,7 +677,7 @@ function inputForControls(controls: Controls | readonly Controls[]): Vec {
 
 // --- Audio ---------------------------------------------------------------
 
-import themeSongUrl from "./assets/audio/game-intro-theme-song.mp3";
+const loadThemeSong = () => import("./assets/audio/game-intro-theme-song.mp3");
 import bitsyPowerupUrl from "./assets/audio/bitsy-powerup.mp3";
 import bitsySpeedUrl from "./assets/audio/bitsy-speed.mp3";
 import ginnyPowerupUrl from "./assets/audio/ginny-powerup.mp3";
@@ -709,15 +709,22 @@ const PIG_VOLUME = 0.3;
 const THEME_VOLUME = 0.25;
 
 let themeMusic: HTMLAudioElement | null = null;
+let themeMusicLoading: Promise<void> | null = null;
+function isThemeMusicMenuState(): boolean {
+  return state === "mode-select" || state === "character-select" || state === "score-entry";
+}
 function ensureThemeMusic(): void {
-  if (themeMusic) return;
-  const a = new Audio(themeSongUrl);
-  trackMedia(a); mediaSourceLevels.set(a, { channel: "music", level: THEME_VOLUME }); a.muted = muted;
-  a.loop = true;
-  a.volume = THEME_VOLUME * volumeLevels.music / 100;
-  // Browsers block autoplay until user gesture; the first keydown calls this.
-  a.play().catch(() => {});
-  themeMusic = a;
+  if (muted || !isThemeMusicMenuState() || themeMusic || themeMusicLoading) return;
+  themeMusicLoading = loadThemeSong().then(({ default: themeSongUrl }) => {
+    // The user may have left the menus or muted audio while the asset loaded.
+    if (muted || !isThemeMusicMenuState()) return;
+    const a = new Audio(themeSongUrl);
+    trackMedia(a); mediaSourceLevels.set(a, { channel: "music", level: THEME_VOLUME }); a.muted = muted;
+    a.loop = true;
+    a.volume = THEME_VOLUME * volumeLevels.music / 100;
+    themeMusic = a;
+    a.play().catch(() => {});
+  }).catch(() => {}).finally(() => { themeMusicLoading = null; });
 }
 function pauseThemeMusic(): void {
   themeMusic?.pause();
