@@ -587,7 +587,7 @@ window.addEventListener("keydown", (e) => {
     }
     if (guideOpen) {
       // Keep game controls inside the guide without swallowing browser keys.
-      if (GAME_KEYS.has(k)) e.preventDefault();
+      if (GAME_KEYS.has(k) || k === "h") e.preventDefault();
       return;
     }
   }
