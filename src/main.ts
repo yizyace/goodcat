@@ -39,6 +39,7 @@ import { HERO_PICTURE_HINT, HERO_PICTURE_HINT_Y, isSaveHeroPictureKey, saveHeroP
 import { createHoldPauseView, HOLD_PAUSE_VIEW_HINT, HOLD_PAUSE_VIEW_HINT_FONT_SIZE, HOLD_PAUSE_VIEW_HINT_INK, HOLD_PAUSE_VIEW_HINT_Y } from "./extras/holdPauseView";
 import { awardTwoHeroSticker, TWO_HERO_STICKER_DURATION_MS, TWO_HERO_STICKER_INK, TWO_HERO_STICKER_MESSAGE } from "./extras/twoHeroSticker";
 import { ALL_HEROES_STICKER_DURATION_MS, ALL_HEROES_STICKER_INK, ALL_HEROES_STICKER_MESSAGE, recordPlayedHeroes } from "./extras/allHeroesSticker";
+import { drawStickerAlbum, readEarnedStickers, type StorageLike } from "./extras/stickerAlbum";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -2243,6 +2244,10 @@ function renderModeSelect(): void {
     ctx.fillText(`Kittens home safe: ${lifetimeRescues}`, W / 2, LIFETIME_RESCUES_Y);
     ctx.restore();
   }
+
+  let stickerStorage: StorageLike | null = null;
+  try { stickerStorage = window.localStorage; } catch { /* Storage can be unavailable. */ }
+  drawStickerAlbum(ctx, readEarnedStickers(stickerStorage));
 
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
