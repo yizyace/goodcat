@@ -30,6 +30,8 @@ import { drawTitleTip, getTitleTip } from "./extras/titleTip";
 import { getTitleLetterBaselines } from "./extras/titleLetterHop";
 import { CAPE_COLOURS, getCapeColour, nextCapeColourIndex, readCapeColourIndex, writeCapeColourIndex, type DressUpPlayer } from "./extras/capeColour";
 import { drawHeroHat, HATS, nextHatIndex, readHatIndex, writeHatIndex } from "./extras/heroHat";
+import { advancePawPrints, createPawPrintState, getVisiblePawPrints, PAW_PRINT_LIFETIME_MS, PAW_PRINT_SIZE, type PawPrintState } from "./extras/pawPrints";
+import { PAW_PRINT_DRESS_UP_STORAGE_KEY, resolvePawPrintCape } from "./extras/pawPrintCape";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -276,6 +278,7 @@ let p1HatIndex = 0;
 let p2HatIndex = 0;
 
 const players: Hero[] = [];
+let pawPrintState: PawPrintState = createPawPrintState();
 const kittens: Kitten[] = [];
 let lastKittenCue = createLastKittenCueState();
 let kittenSpeech = createKittenSpeechState();
@@ -800,6 +803,7 @@ function startGame(restartPaused = false): void {
   justPressed.clear();
   keys.clear();
   players.length = 0;
+  pawPrintState = createPawPrintState();
   const charsToUse: Character[] = mode === 1 ? [p1Char!] : [p1Char!, p2Char!];
   const startPositions: Vec[] = mode === 1
     ? [{ x: W / 2, y: H / 2 }]
@@ -1116,6 +1120,14 @@ function safeLifetimeRescueStorage(): Pick<Storage, "getItem" | "setItem"> | und
   try { return window.localStorage; } catch { return undefined; }
 }
 
+function readPawPrintCape(heroCape: string, player: number): string {
+  try {
+    return resolvePawPrintCape(heroCape, window.localStorage.getItem(PAW_PRINT_DRESS_UP_STORAGE_KEY), player);
+  } catch {
+    return heroCape;
+  }
+}
+
 function isCharTaken(idx: number): boolean {
   return charSelectingPlayer === 1 && p1Char === CHARACTERS[idx];
 }
@@ -1216,6 +1228,13 @@ function updatePlaying(): void {
     p.y = Math.max(HERO_RADIUS, Math.min(H - HERO_RADIUS, p.y + p.vy));
     p.bounce += Math.hypot(p.vx, p.vy) * 0.08;
   });
+  advancePawPrints(pawPrintState, players.map((p, index) => ({
+    id: `p${index}`,
+    x: p.x,
+    y: p.y,
+    cape: readPawPrintCape(p.character.cape, index + 1),
+    bitsyTrail: p.activePower?.kind === "bitsy-trail",
+  })), now);
 
   // Power-up pickup — only players without an active power can grab one.
   // Iterate backwards so we can splice out collected orbs safely.
@@ -2332,6 +2351,12 @@ function renderPlaying(): void {
   drawCity();
   if (isNight) drawNightOverlay();
 
+  for (let index = 0; index < players.length; index++) {
+    for (const print of getVisiblePawPrints(pawPrintState, `p${index}`, currentGameplayNow)) {
+      drawPawPrint(print.x, print.y, print.color, 1 - (currentGameplayNow - print.createdAt) / PAW_PRINT_LIFETIME_MS);
+    }
+  }
+
   // Power-up item sits on the ground (under everything else).
   for (const orb of powerUps) drawPowerUp(orb);
 
@@ -3050,6 +3075,22 @@ function drawHeroBody(c: Character, facing: 1 | -1, bobY = 0): void {
   ctx.quadraticCurveTo(-26, -4, -22, -16);
   ctx.stroke();
 
+  ctx.restore();
+}
+
+function drawPawPrint(x: number, y: number, color: string, opacity: number): void {
+  const size = PAW_PRINT_SIZE;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, opacity)) * 0.75;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.ellipse(x, y + size * 0.2, size * 0.42, size * 0.32, 0, 0, Math.PI * 2);
+  ctx.fill();
+  for (const [toeX, toeY] of [[-0.36, -0.28], [-0.12, -0.48], [0.16, -0.46], [0.4, -0.22]]) {
+    ctx.beginPath();
+    ctx.ellipse(x + toeX * size, y + toeY * size, size * 0.13, size * 0.17, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
 }
 
