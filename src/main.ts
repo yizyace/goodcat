@@ -46,6 +46,7 @@ const app = document.getElementById("app")!;
 const scoreEl = document.getElementById("score")!;
 const kittenCountsEl = document.getElementById("kitten-counts")!;
 const soundIndicator = document.getElementById("sound-indicator")!;
+const unpausedDocumentTitle = document.title;
 let gameplayHelpVisible = readHelpPreference().visible;
 const gameplayHelp = document.getElementById("help")!;
 function updateResponsiveLayout(): void {
@@ -108,6 +109,7 @@ const pauseController = createPauseController({
   onChange: (paused) => {
   pauseOverlay = paused;
   gameplayClock.setPaused(paused);
+  document.title = paused ? `Paused — ${unpausedDocumentTitle}` : unpausedDocumentTitle;
   syncGameplayHelpVisibility();
   },
 });
