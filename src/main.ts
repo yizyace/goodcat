@@ -40,6 +40,7 @@ import { createHoldPauseView, HOLD_PAUSE_VIEW_HINT, HOLD_PAUSE_VIEW_HINT_FONT_SI
 import { awardTwoHeroSticker, TWO_HERO_STICKER_DURATION_MS, TWO_HERO_STICKER_INK, TWO_HERO_STICKER_MESSAGE } from "./extras/twoHeroSticker";
 import { ALL_HEROES_STICKER_DURATION_MS, ALL_HEROES_STICKER_INK, ALL_HEROES_STICKER_MESSAGE, recordPlayedHeroes } from "./extras/allHeroesSticker";
 import { drawStickerAlbum, readEarnedStickers, type StorageLike } from "./extras/stickerAlbum";
+import { drawObjectives } from "./objectives";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -2430,6 +2431,7 @@ function drawHeroesGuideSection(context: CanvasRenderingContext2D, body: Readonl
 // Stable separation keeps the objectives section independently editable.
 function drawObjectivesGuideSection(context: CanvasRenderingContext2D, body: Readonly<{ x: number; y: number; width: number; height: number }>): void {
   context.save(); context.beginPath(); context.rect(body.x, body.y, body.width, body.height); context.restore();
+  drawObjectives(context, body);
 }
 
 // Stable separation keeps the settings section independently editable.
