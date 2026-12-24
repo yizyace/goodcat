@@ -370,6 +370,7 @@ let scoreEntry: ScoreEntryState | null = null;
 type ScoreboardEntry = { name: string; score: number; date: string };
 type Scoreboard = { p1: ScoreboardEntry[]; p2: ScoreboardEntry[] };
 const SCOREBOARD_KEY = "goodcat.scoreboard.v1";
+const SCORE_ENTRY_INITIALS_KEY = "goodcat.score-entry-initials.v1";
 const SCOREBOARD_LIMIT = 10;
 
 const powerUps: PowerUp[] = [];
@@ -1670,6 +1671,24 @@ function saveScoreboard(sb: Scoreboard): void {
     // best-effort
   }
 }
+function loadScoreEntryInitials(): [string, string, string] {
+  try {
+    const saved = localStorage.getItem(SCORE_ENTRY_INITIALS_KEY);
+    if (saved && /^[A-Z]{3}$/.test(saved)) {
+      return [saved[0], saved[1], saved[2]];
+    }
+  } catch {
+    // Storage can be unavailable; use the default initials.
+  }
+  return ["A", "A", "A"];
+}
+function saveScoreEntryInitials(letters: [string, string, string]): void {
+  try {
+    localStorage.setItem(SCORE_ENTRY_INITIALS_KEY, letters.join(""));
+  } catch {
+    // Remembering initials is best-effort when storage is unavailable.
+  }
+}
 function topScoreFor(modeKind: 1 | 2): number {
   const sb = loadScoreboard();
   const list = modeKind === 1 ? sb.p1 : sb.p2;
@@ -1683,7 +1702,7 @@ function beginScoreEntry(): void {
   for (const p of players) endPower(p);
   stopBeamSound();
   scoreEntry = {
-    letters: ["A", "A", "A"],
+    letters: loadScoreEntryInitials(),
     cursorPos: 0,
     finalScore: score,
     isHighScore: score > topScoreFor(mode),
@@ -1715,6 +1734,7 @@ function submitScore(): void {
   if (list.length > SCOREBOARD_LIMIT) list.length = SCOREBOARD_LIMIT;
   if (mode === 1) sb.p1 = list; else sb.p2 = list;
   saveScoreboard(sb);
+  saveScoreEntryInitials(scoreEntry.letters);
   scoreEntry.submitted = true;
 }
 
