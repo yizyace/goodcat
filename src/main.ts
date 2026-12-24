@@ -3924,8 +3924,18 @@ function frame(timestamp: number): void {
   previousFrameAt = timestamp;
   if (pauseController.countdown !== null) pauseController.advanceCountdown(deltaMs);
   update();
+  syncThemeColor();
   render();
   requestAnimationFrame(frame);
+}
+
+function syncThemeColor(): void {
+  const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (!themeColor) return;
+  const color = state === "playing" || state === "intermission"
+    ? isNight ? "#16093a" : "#cfeeff"
+    : "#2a1d4a";
+  if (themeColor.content !== color) themeColor.content = color;
 }
 
 requestAnimationFrame(frame);
