@@ -83,6 +83,17 @@
         z-index: 3;
         line-height: 1.25;
       }
+      .visually-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
       #sound-indicator {
         position: fixed;
         top: 8px;
@@ -128,6 +139,7 @@
     <div id="kitten-counts" hidden aria-live="polite"></div>
     <div id="title">Super Kitties 🦸‍♀️</div>
     <div id="sound-indicator" aria-live="polite"></div>
+    <div id="last-kitten-status" class="visually-hidden" role="status" aria-live="polite"></div>
     <div id="small-title"></div><div id="small-status"></div>
     <div id="help">P1: Arrows · P2: WASD · Save the kittens together!</div>
     <script type="module" src="/src/main.ts"></script>
