@@ -581,11 +581,15 @@ window.addEventListener("keydown", (e) => {
       playerCount: mode,
       highlightedPlayerCount: modeSelectIdx === 0 ? 1 : 2,
     }, k, e.repeat);
-  if (guideResult.action === "open" || guideResult.action === "close") {
-    guideOpen = guideResult.action === "open";
-    keys.clear(); justPressed.clear(); e.preventDefault(); return;
-  }
-    if (guideResult.action === "ignore") { e.preventDefault(); return; }
+    if (guideResult.action === "open" || guideResult.action === "close") {
+      guideOpen = guideResult.action === "open";
+      keys.clear(); justPressed.clear(); e.preventDefault(); return;
+    }
+    if (guideOpen) {
+      // Keep game controls inside the guide without swallowing browser keys.
+      if (GAME_KEYS.has(k) || k === "h") e.preventDefault();
+      return;
+    }
   }
   if (e.repeat) {
     if (GAME_KEYS.has(k)) e.preventDefault();
