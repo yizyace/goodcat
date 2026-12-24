@@ -29,6 +29,7 @@ import { LINE_INK, TITLE_GREETING_Y, getTitleGreeting } from "./extras/titleGree
 import { drawTitleTip, getTitleTip } from "./extras/titleTip";
 import { getTitleLetterBaselines } from "./extras/titleLetterHop";
 import { CAPE_COLOURS, getCapeColour, nextCapeColourIndex, readCapeColourIndex, writeCapeColourIndex, type DressUpPlayer } from "./extras/capeColour";
+import { drawHeroHat, HATS, nextHatIndex, readHatIndex, writeHatIndex } from "./extras/heroHat";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -271,6 +272,8 @@ let p1Char: Character | null = null;
 let p2Char: Character | null = null;
 let p1CapeIndex = 0;
 let p2CapeIndex = 0;
+let p1HatIndex = 0;
+let p2HatIndex = 0;
 
 const players: Hero[] = [];
 const kittens: Kitten[] = [];
@@ -443,7 +446,7 @@ const justPressed = new Set<string>();
 const GAME_KEYS = new Set([
   "arrowup", "arrowdown", "arrowleft", "arrowright",
   "w", "a", "s", "d",
-  "enter", " ", "1", "2", "escape",
+  "enter", " ", "1", "2", "escape", "y",
 ]);
 const volumeKeys = new Set(["j", "k", "u", "i"]);
 window.addEventListener("keydown", (e) => {
@@ -516,6 +519,7 @@ window.addEventListener("keydown", (e) => {
     writeCapeColourIndex(safeCapeStorage(), player, index);
     e.preventDefault(); return;
   }
+  if (k === "y" && (e.ctrlKey || e.metaKey || e.altKey || editing || state !== "character-select")) return;
   if (pauseController.paused && !pauseController.confirmingRestart && !pauseController.confirmingReturnToTitle && k !== "p" && k !== "c" && k !== "r" && k !== "t") {
     keys.delete(k);
     justPressed.delete(k);
@@ -1086,6 +1090,8 @@ function updateModeSelect(): void {
     p2Char = null;
     p1CapeIndex = readCapeColourIndex(safeCapeStorage(), 1);
     p2CapeIndex = readCapeColourIndex(safeCapeStorage(), 2);
+    p1HatIndex = readHatIndex(1, safeHeroStorage() ?? undefined);
+    p2HatIndex = readHatIndex(2, safeHeroStorage() ?? undefined);
   }
 }
 
@@ -1115,6 +1121,16 @@ function isCharTaken(idx: number): boolean {
 }
 
 function updateCharSelect(): void {
+  if (consumeJust("y")) {
+    const player = charSelectingPlayer === 0 ? 1 : 2;
+    if (player === 1) {
+      p1HatIndex = nextHatIndex(p1HatIndex);
+      writeHatIndex(1, p1HatIndex, safeHeroStorage() ?? undefined);
+    } else {
+      p2HatIndex = nextHatIndex(p2HatIndex);
+      writeHatIndex(2, p2HatIndex, safeHeroStorage() ?? undefined);
+    }
+  }
   if (consumeJust("escape")) {
     const restoredIndex = randomUndo.undo(charSelectingPlayer);
     if (restoredIndex !== null) {
@@ -2218,6 +2234,8 @@ function renderCharSelect(): void {
   ctx.fillStyle = "#fff";
   ctx.font = "bold 22px system-ui";
   ctx.fillText(`${hint.text} (${hint.keys.join(" ")}) · R random`, W / 2, 116);
+  ctx.font = "16px system-ui";
+  ctx.fillText(`Y Hat: ${HATS[charSelectingPlayer === 0 ? p1HatIndex : p2HatIndex].name}`, 670, 190);
   ctx.font = "bold 18px system-ui";
   ctx.fillText(getHeroPowerDescriptionById(CHARACTERS[charSelectIdx].id), W / 2, 148);
   const capeIndex = charSelectingPlayer === 0 ? p1CapeIndex : p2CapeIndex;
@@ -2264,6 +2282,8 @@ function renderCharSelect(): void {
     ctx.scale(2.4, 2.4);
     if (taken) ctx.globalAlpha = 0.35;
     drawHeroBody(selected && !taken ? getCapeColour(c, capeIndex) : c, 1);
+    const shownPlayer = mode === 2 && taken ? 1 : charSelectingPlayer === 0 ? 1 : 2;
+    drawHeroHat(ctx, c, shownPlayer === 1 ? p1HatIndex : p2HatIndex, 0, 0, 1);
     ctx.globalAlpha = 1;
     ctx.restore();
 
@@ -3040,6 +3060,8 @@ function drawHero(h: Hero): void {
   if (size !== 1) ctx.scale(size, size);
   if (highContrast.enabled) drawContrastContours({ kind: "rounded", x: -30, y: -31, width: 60, height: 55, radius: 20 });
   drawHeroBody(h.character, h.facing, motionPreference === "full" ? Math.sin(h.bounce) * 2 : 0);
+  const playerIndex = players.indexOf(h);
+  drawHeroHat(ctx, h.character, playerIndex === 1 ? p2HatIndex : p1HatIndex, 0, 0, 1);
   ctx.restore();
 }
 
