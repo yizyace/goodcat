@@ -34,6 +34,7 @@ import { advancePawPrints, createPawPrintState, getVisiblePawPrints, PAW_PRINT_L
 import { PAW_PRINT_DRESS_UP_STORAGE_KEY, resolvePawPrintCape } from "./extras/pawPrintCape";
 import { isTopScoresPictureKey, SAVED_TEXT, TOP_SCORES_HINT, TOP_SCORES_HINT_Y, saveTopScoresPicture, shouldSaveTopScoresPicture } from "./extras/saveTopScoresPicture";
 import { SAVE_PICTURE_KEY, SAVED_TEXT as PAUSED_PICTURE_SAVED_TEXT, savePausedPicture, shouldSavePausedPicture } from "./extras/savePausedPicture";
+import { HERO_PICTURE_HINT, HERO_PICTURE_HINT_Y, isSaveHeroPictureKey, saveHeroPicture, SAVED_TEXT as HERO_PICTURE_SAVED_TEXT } from "./extras/saveHeroPicture";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -467,6 +468,24 @@ window.addEventListener("keydown", (e) => {
       capture: captureTopScoresPicture,
       download: downloadPicture,
       onSaved: () => queueHeaderFeedback(SAVED_TEXT, 3000),
+    });
+    e.preventDefault(); return;
+  }
+  if (state === "character-select" && isSaveHeroPictureKey(e.key, e.repeat, e.ctrlKey, e.metaKey, e.altKey) && !editing) {
+    const highlighted = CHARACTERS[charSelectIdx];
+    queueHeaderFeedback(HERO_PICTURE_SAVED_TEXT, 3000);
+    void saveHeroPicture({
+      canvas,
+      heroName: highlighted.name,
+      drawHero: (pictureCtx) => {
+        pictureCtx.save();
+        pictureCtx.translate(canvas.width / 2, canvas.height / 2 + 30);
+        pictureCtx.scale(2.4, 2.4);
+        const previous = ctx;
+        ctx = pictureCtx;
+        try { drawHeroBody(highlighted, 1); } finally { ctx = previous; }
+        pictureCtx.restore();
+      },
     });
     e.preventDefault(); return;
   }
@@ -1882,7 +1901,7 @@ function render(): void {
     if (kittenCountsEl.textContent !== label) { kittenCountsEl.textContent = label; updateResponsiveLayout(); }
   }
   const titleEl = document.getElementById("title");
-  const titleText = performance.now() < headerFeedbackUntil ? headerFeedback : "Super Kitties 🦸‍♀️";
+  const titleText = now < headerFeedbackUntil ? headerFeedback : "Super Kitties 🦸‍♀️";
   if (titleEl && titleEl.textContent !== titleText) titleEl.textContent = titleText;
   const smallTitle = document.getElementById("small-title");
   const smallStatus = document.getElementById("small-status");
@@ -2404,6 +2423,9 @@ function renderCharSelect(): void {
   ctx.font = "20px system-ui";
   ctx.fillStyle = "#ffe08a";
   ctx.fillText("Menu navigation: ← → choose · ENTER lock in · ESC back", W / 2, H - 96);
+  ctx.fillStyle = "#fff";
+  ctx.font = "16px system-ui";
+  ctx.fillText(HERO_PICTURE_HINT, W / 2, HERO_PICTURE_HINT_Y);
   drawVolumeStatus();
 }
 
