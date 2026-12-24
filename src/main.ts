@@ -38,6 +38,7 @@ import { SAVE_PICTURE_KEY, SAVED_TEXT as PAUSED_PICTURE_SAVED_TEXT, savePausedPi
 import { HERO_PICTURE_HINT, HERO_PICTURE_HINT_Y, isSaveHeroPictureKey, saveHeroPicture, SAVED_TEXT as HERO_PICTURE_SAVED_TEXT } from "./extras/saveHeroPicture";
 import { createHoldPauseView, HOLD_PAUSE_VIEW_HINT, HOLD_PAUSE_VIEW_HINT_FONT_SIZE, HOLD_PAUSE_VIEW_HINT_INK, HOLD_PAUSE_VIEW_HINT_Y } from "./extras/holdPauseView";
 import { awardTwoHeroSticker, TWO_HERO_STICKER_DURATION_MS, TWO_HERO_STICKER_INK, TWO_HERO_STICKER_MESSAGE } from "./extras/twoHeroSticker";
+import { ALL_HEROES_STICKER_DURATION_MS, ALL_HEROES_STICKER_INK, ALL_HEROES_STICKER_MESSAGE, recordPlayedHeroes } from "./extras/allHeroesSticker";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -873,6 +874,9 @@ function startGame(restartPaused = false): void {
   players.length = 0;
   pawPrintState = createPawPrintState();
   const charsToUse: Character[] = mode === 1 ? [p1Char!] : [p1Char!, p2Char!];
+  if (!restartPaused && recordPlayedHeroes(charsToUse.map((hero) => hero.id), CHARACTERS.map((hero) => hero.id), safeHeroStorage())) {
+    queueHeaderFeedback(ALL_HEROES_STICKER_MESSAGE, ALL_HEROES_STICKER_DURATION_MS, { ink: ALL_HEROES_STICKER_INK });
+  }
   const startPositions: Vec[] = mode === 1
     ? [{ x: W / 2, y: H / 2 }]
     : [{ x: W * 0.32, y: H / 2 }, { x: W * 0.68, y: H / 2 }];
