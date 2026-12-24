@@ -4,7 +4,7 @@ import { ARROW_CONTROLS, CHARACTERS, createGameplayClock, expireMoonlightPower, 
 import { addLifetimeRescues, LIFETIME_RESCUES_INK, LIFETIME_RESCUES_Y, readLifetimeRescues } from "./extras/lifetimeRescues";
 import { awardFirstKittenSticker, FIRST_KITTEN_STICKER_DURATION_MS, FIRST_KITTEN_STICKER_INK, FIRST_KITTEN_STICKER_MESSAGE, FIRST_KITTEN_STICKER_TEXT } from "./extras/firstKittenSticker";
 import { createPauseController } from "./game/pause";
-import { handleGuideKey } from "./keyboardGuide";
+import { handleGuideKey, nextGuideSection, guideView, type GuideSection } from "./keyboardGuide";
 import { getSelectionMovementHint } from "./selectionMovementHint";
 import { getHeroPowerDescriptionById } from "./heroPowerDescription";
 import { chooseRandomAvailableHero } from "./randomHeroSelection";
@@ -291,6 +291,7 @@ soundIndicator.textContent = muted ? "Sound Off · M" : "Sound On · M";
 let mode: 1 | 2 = 1;
 let modeSelectIdx: 0 | 1 = readPlayerCountPreference() === 1 ? 0 : 1;
 let guideOpen = false;
+let guideSection: GuideSection = 0;
 let charSelectIdx = 0;
 let charSelectingPlayer = 0;
 const randomUndo = new RandomHeroUndo();
@@ -574,9 +575,13 @@ window.addEventListener("keydown", (e) => {
     }, k, e.repeat);
   if (guideResult.action === "open" || guideResult.action === "close") {
     guideOpen = guideResult.action === "open";
+    if (guideOpen) guideSection = 0;
     keys.clear(); justPressed.clear(); e.preventDefault(); return;
   }
-    if (guideResult.action === "ignore") { e.preventDefault(); return; }
+    if (guideResult.action === "ignore") {
+      guideSection = nextGuideSection(guideSection, guideResult.action, k, e.repeat);
+      e.preventDefault(); return;
+    }
   }
   if (e.repeat) {
     if (GAME_KEYS.has(k)) e.preventDefault();
@@ -2362,29 +2367,74 @@ function drawVolumeStatus(): void {
 }
 
 function drawKeyboardGuide(): void {
-  ctx.fillStyle = "rgba(12, 18, 46, 0.88)";
-  roundRect(90, 70, W - 180, H - 140, 22); ctx.fill();
+  const narrow = innerWidth < 701;
+  const panel = { x: 24, y: 20, width: W - 48, height: H - 40 };
+  const body = narrow
+    ? { x: 48, y: 390, width: W - 96, height: 165 }
+    : { x: 140, y: 365, width: W - 280, height: 145 };
+  ctx.fillStyle = "rgba(12, 18, 46, 0.94)";
+  roundRect(panel.x, panel.y, panel.width, panel.height, 22); ctx.fill();
   ctx.strokeStyle = "#ffd166"; ctx.lineWidth = 4;
-  roundRect(90, 70, W - 180, H - 140, 22); ctx.stroke();
+  roundRect(panel.x, panel.y, panel.width, panel.height, 22); ctx.stroke();
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.fillStyle = "#ffe08a"; ctx.font = "bold 38px system-ui"; ctx.fillText("KEYBOARD GUIDE", W / 2, 112);
-  ctx.fillStyle = "#fff"; ctx.font = "bold 21px system-ui";
-  const rows = [
-    "P1 movement     ↑  ↓  ←  →",
-    "P2 movement     W  A  S  D",
-    "CHOOSE     ← → or A / D",
-    "CONFIRM     ENTER or SPACE",
-    "POWER     Collect a glowing orb to activate your hero's power",
-  ];
-  rows.forEach((row, i) => ctx.fillText(row, W / 2, 164 + i * 40));
-  ctx.fillStyle = "#ffe08a"; ctx.font = "bold 22px system-ui";
-  ctx.fillText("PAUSE CONTROLS", W / 2, 390);
-  ctx.fillStyle = "#fff"; ctx.font = "bold 20px system-ui";
-  ctx.fillText("P  Pause / resume     ·     C  Start countdown", W / 2, 426);
-  ctx.fillText("R  Restart     ·     T  Return to title while paused", W / 2, 462);
-  ctx.fillText("H  Toggle gameplay hints during play", W / 2, 498);
-  ctx.fillStyle = "#ffd0e8"; ctx.font = "bold 20px system-ui";
-  ctx.fillText("H or ESC: close guide", W / 2, H - 102);
+  ctx.fillStyle = "#ffe08a"; ctx.font = narrow ? "bold 34px system-ui" : "bold 38px system-ui";
+  ctx.fillText("KEYBOARD GUIDE", W / 2, narrow ? 50 : 58);
+  const view = guideView(guideSection);
+  if (narrow) {
+    ctx.textAlign = "left"; ctx.font = "bold 34px system-ui";
+    view.items.forEach((item, index) => {
+      ctx.fillStyle = item.active ? "#ffd166" : "#fff";
+      if (item.active) ctx.fillText("●", 42, 91 + index * 36);
+      ctx.fillText(item.label, item.active ? 76 : 42, 91 + index * 36);
+    });
+    ctx.textAlign = "right"; ctx.fillStyle = "#ffe08a"; ctx.font = "bold 34px system-ui";
+    ctx.fillText(view.ordinal, W - 42, 91);
+  } else {
+    const tabY = 104;
+    const tabWidth = (W - 96) / 3;
+    ctx.font = "bold 19px system-ui";
+    view.items.forEach((item, index) => {
+      const x = 48 + tabWidth * (index + 0.5);
+      ctx.fillStyle = item.active ? "#ffd166" : "#fff";
+      const labelWidth = ctx.measureText(item.label).width;
+      if (item.active) ctx.fillText("●", x - labelWidth / 2 - 16, tabY);
+      ctx.fillText(item.label, x, tabY);
+    });
+    ctx.fillStyle = "#ffe08a"; ctx.font = "bold 18px system-ui";
+    ctx.fillText(view.ordinal, W / 2, 128);
+  }
+
+  ctx.textAlign = "left"; ctx.fillStyle = "#fff";
+  ctx.font = narrow ? "bold 34px system-ui" : "bold 19px system-ui";
+  ctx.fillText(narrow ? "P1 ↑ ↓ ← →  ·  P2 W A S D" : "P1  ↑ ↓ ← →     P2  W A S D", panel.x + 28, narrow ? 220 : 158);
+  ctx.fillText(narrow ? "Choose ← → / A D  ·  Enter / Space" : "Choose ← → / A D  ·  Confirm ENTER / SPACE", panel.x + 28, narrow ? 254 : 188);
+  ctx.fillText(narrow ? "POWER  Glowing orb activates hero power" : "POWER  Glowing orb activates your hero's power", panel.x + 28, narrow ? 288 : 218);
+  ctx.fillStyle = "#ffe08a"; ctx.font = narrow ? "bold 34px system-ui" : "bold 20px system-ui";
+  ctx.fillText(narrow ? "P Pause · C Countdown · R Restart" : "P Pause · C Countdown · R Restart · T Title", panel.x + 28, narrow ? 322 : 260);
+  ctx.fillStyle = "#fff"; ctx.font = narrow ? "bold 34px system-ui" : "19px system-ui";
+  ctx.fillText("T Return to title  ·  H Gameplay hints", panel.x + 28, narrow ? 356 : 294);
+  ctx.textAlign = "center"; ctx.fillStyle = "#ffe08a";
+  ctx.font = narrow ? "bold 34px system-ui" : "bold 18px system-ui";
+  if (!narrow) ctx.fillText("Arrows: change section", W / 2, 328);
+  if (guideSection === 0) drawHeroesGuideSection(ctx, body);
+  if (guideSection === 1) drawObjectivesGuideSection(ctx, body);
+  if (guideSection === 2) drawSettingsGuideSection(ctx, body);
+  ctx.textAlign = "center"; ctx.fillStyle = "#ffd0e8"; ctx.font = narrow ? "bold 34px system-ui" : "bold 20px system-ui";
+  ctx.fillText(narrow ? "Arrows: change section · H/ESC: close guide" : "H or ESC: close guide", W / 2, narrow ? H - 58 : H - 50);
+}
+
+function drawHeroesGuideSection(context: CanvasRenderingContext2D, body: Readonly<{ x: number; y: number; width: number; height: number }>): void {
+  context.save(); context.beginPath(); context.rect(body.x, body.y, body.width, body.height); context.restore();
+}
+
+// Stable separation keeps the objectives section independently editable.
+function drawObjectivesGuideSection(context: CanvasRenderingContext2D, body: Readonly<{ x: number; y: number; width: number; height: number }>): void {
+  context.save(); context.beginPath(); context.rect(body.x, body.y, body.width, body.height); context.restore();
+}
+
+// Stable separation keeps the settings section independently editable.
+function drawSettingsGuideSection(context: CanvasRenderingContext2D, body: Readonly<{ x: number; y: number; width: number; height: number }>): void {
+  context.save(); context.beginPath(); context.rect(body.x, body.y, body.width, body.height); context.restore();
 }
 
 function renderCharSelect(): void {
