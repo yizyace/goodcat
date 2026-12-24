@@ -590,7 +590,7 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault(); return;
   }
   // The looping theme belongs to menus. Gameplay key presses must not load it.
-  if (state !== "playing" && !muted) ensureThemeMusic();
+  if (isThemeMusicMenuState() && !muted) ensureThemeMusic();
   if (state === "character-select" && k === "h" && !e.repeat && !editing) {
     pickerGuideOpen = true;
     keys.clear(); justPressed.clear(); e.preventDefault(); return;
@@ -706,11 +706,14 @@ const THEME_VOLUME = 0.25;
 
 let themeMusic: HTMLAudioElement | null = null;
 let themeMusicLoading: Promise<void> | null = null;
+function isThemeMusicMenuState(): boolean {
+  return state === "mode-select" || state === "character-select" || state === "score-entry";
+}
 function ensureThemeMusic(): void {
-  if (muted || state === "playing" || themeMusic || themeMusicLoading) return;
+  if (muted || !isThemeMusicMenuState() || themeMusic || themeMusicLoading) return;
   themeMusicLoading = loadThemeSong().then(({ default: themeSongUrl }) => {
-    // The user may have entered gameplay or muted audio while the asset loaded.
-    if (muted || state === "playing") return;
+    // The user may have left the menus or muted audio while the asset loaded.
+    if (muted || !isThemeMusicMenuState()) return;
     const a = new Audio(themeSongUrl);
     trackMedia(a); mediaSourceLevels.set(a, { channel: "music", level: THEME_VOLUME }); a.muted = muted;
     a.loop = true;
