@@ -51,12 +51,21 @@ async function bootGuide() {
   };
   const ctx = new Proxy(ctxTarget, { get(target, key) { if (key in target) return target[key]; if (key === "createLinearGradient") return () => ({ addColorStop() {} }); return () => {}; }, set(target, key, value) { target[key] = value; return true; } });
   const style: any = new Proxy({}, { get(target, key) { if (key in target) return target[key]; return () => {}; }, set(target, key, value) { target[key] = value; return true; } });
-  const element: any = { hidden: false, textContent: "", style, width: 960, height: 640, getBoundingClientRect: () => ({ top: 0, bottom: 20, height: 16, width: 100 }), getContext: () => ctx };
+  const offscreenContext: any = new Proxy({ drawImage() {} }, { get(target, key) { if (key in target) return target[key]; if (key === "createLinearGradient") return () => ({ addColorStop() {} }); return () => {}; }, set(target, key, value) { target[key] = value; return true; } });
+  const document: any = {
+    createElement: (tag: string) => {
+      if (tag !== "canvas") return { style: new Proxy({}, { get: () => () => {}, set: (target, key, value) => { target[key] = value; return true; } }) };
+      return { width: 0, height: 0, getContext: () => offscreenContext, ownerDocument: document };
+    },
+    addEventListener() {},
+  };
+  const element: any = { hidden: false, textContent: "", style, width: 960, height: 640, ownerDocument: document, getBoundingClientRect: () => ({ top: 0, bottom: 20, height: 16, width: 100 }), getContext: () => ctx };
+  ctxTarget.canvas = element;
   const storage = { getItem: () => null, setItem() {}, removeItem() {} };
   const win: any = { addEventListener(type: string, fn: (event: any) => void) { (listeners[type] ??= []).push(fn); }, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), localStorage: storage };
   vi.stubGlobal("window", win); vi.stubGlobal("localStorage", storage);
   vi.stubGlobal("innerWidth", 1200); vi.stubGlobal("innerHeight", 900); vi.stubGlobal("HTMLElement", class {});
-  vi.stubGlobal("document", { getElementById: () => element, documentElement: element, createElement: () => element, addEventListener() {} });
+  vi.stubGlobal("document", { ...document, getElementById: () => element, documentElement: element });
   vi.stubGlobal("Audio", function () { return new Proxy(function () {}, { get: () => () => Promise.resolve() }); });
   vi.stubGlobal("AudioContext", function () { return new Proxy(function () {}, { get: () => () => ({}) }); });
   vi.stubGlobal("requestAnimationFrame", (fn: (time: number) => void) => { if (fn.name === "frame") callback = fn; return 1; });
