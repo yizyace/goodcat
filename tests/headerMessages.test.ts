@@ -37,6 +37,16 @@ async function boot(saved: Record<string, string>) {
   });
   const header = element({ style: { color: "", fontSize: "" } });
   const canvas = element({ width: 960, height: 640 });
+  // The filename of every picture that reaches the browser's download.
+  const downloads: string[] = [];
+  vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:picture");
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  function created(tag: string) {
+    if (tag === "canvas") return element({ toBlob: (done: (blob: Blob) => void) => done(new Blob(["picture"])) });
+    if (tag !== "a") return element();
+    const link = element({ download: "", click: () => { downloads.push(link.download); } });
+    return link;
+  }
   vi.stubGlobal("localStorage", storage);
   vi.stubGlobal("window", {
     localStorage: storage,
@@ -46,7 +56,7 @@ async function boot(saved: Record<string, string>) {
   vi.stubGlobal("document", {
     getElementById: (id: string) => id === "game" ? canvas : id === "title" ? header : element(),
     documentElement: element(),
-    createElement: () => element(),
+    createElement: created,
     addEventListener() {},
   });
   vi.stubGlobal("innerWidth", 1200);
@@ -76,7 +86,7 @@ async function boot(saved: Record<string, string>) {
     play(20);
   }
   play(20);
-  return { shown, play, press };
+  return { shown, play, press, downloads };
 }
 
 // Sparks and Ginny are the first two on the selection screen. With the other
@@ -122,4 +132,95 @@ it("doesn't bring a setting back", async () => {
   for (const k of ["2", "Enter", "Enter", "Enter", "j", "v"]) game.press(k);
   game.play(8_000);
   expect(game.shown.slice(1, -1).map((m) => m.text)).toEqual([TOGETHER, "Music 90%", "High Contrast On", TOGETHER]);
+});
+
+// The same words twice in a row look like one longer message, so these check how
+// long it stays as well as what it says.
+const SCORES = [{ name: "Pip", score: 120, date: "2026-01-01" }];
+const BOARD = { "goodcat.scoreboard.v1": JSON.stringify({ p1: SCORES, p2: SCORES }) };
+
+function fiveTimes(game: Awaited<ReturnType<typeof boot>>, key: string) {
+  for (let i = 0; i < 5; i++) game.press(key);
+}
+
+function expectFivePictures(downloads: string[]) {
+  expect(downloads).toHaveLength(5);
+  for (const name of downloads) expect(name).toMatch(/^keepsake-\d{8}\.png$/);
+}
+
+/** Every message after the opening title, with how long each one stayed. */
+function timed(shown: { text: string; from: number }[]) {
+  return shown.slice(1, -1).map((m, i) => [m.text, shown[i + 2].from - m.from]);
+}
+
+it.each<[string, Record<string, string>, string[], string]>([
+  ["the hero's picture", {}, ["Enter"], "l"],
+  ["the top scores picture", BOARD, [], "o"],
+])("saves %s five times and says so once", async (_name, saved, way, key) => {
+  const game = await boot(saved);
+  for (const k of way) game.press(k);
+  fiveTimes(game, key);
+  game.play(20_000);
+
+  expectFivePictures(game.downloads);
+  expect(timed(game.shown)).toEqual([[SAVED, 3000]]);
+  expect(game.shown.at(-1)?.text).toBe(game.shown[0].text);
+});
+
+it("saves the paused picture five times and queues one message behind a sticker", async () => {
+  const game = await boot(FIRST);
+  for (const k of ["2", "Enter", "Enter", "Enter", "p"]) game.press(k);
+  fiveTimes(game, "n");
+  game.play(20_000);
+
+  expectFivePictures(game.downloads);
+  expect(timed(game.shown)).toEqual([[TOGETHER, 4000], [SAVED, 3000]]);
+});
+
+it("says a paused picture was saved once while that message is showing", async () => {
+  const game = await boot({ ...FIRST, "goodcat.sticker.02": "yes" });
+  for (const k of ["1", "Enter", "Enter", "p"]) game.press(k);
+  game.play(10_000);
+  const before = game.shown.length;
+  fiveTimes(game, "n");
+  game.play(20_000);
+
+  expectFivePictures(game.downloads);
+  const [picture, title, ...rest] = game.shown.slice(before);
+  expect([picture.text, title.text]).toEqual([SAVED, game.shown[0].text]);
+  expect(title.from - picture.from).toBe(3000);
+  expect(rest).toEqual([]);
+});
+
+it("keeps one hero picture message ahead of the stickers, whichever screen saves again", async () => {
+  const game = await boot(PLAYED);
+  for (const k of ["2", "Enter", "l", "l", "Enter", "Enter", "p", "n", "n"]) game.press(k);
+  game.play(20_000);
+
+  expect(game.downloads).toHaveLength(4);
+  expect(timed(game.shown)).toEqual([[SAVED, 3000], [TOGETHER, 4000], ["New sticker: Hero Buddy", 4000]]);
+});
+
+it("doesn't queue another copy while a setting is interrupting the picture message", async () => {
+  const game = await boot({});
+  for (const k of ["Enter", "l", "v"]) game.press(k);
+  fiveTimes(game, "l");
+  game.play(20_000);
+
+  expect(game.downloads).toHaveLength(6);
+  const messages = timed(game.shown);
+  expect(messages.map(([text]) => text)).toEqual([SAVED, "High Contrast On", SAVED]);
+  // The picture's 3000 and the setting's 1800, with nothing extra.
+  expect(messages.reduce((total, [, ms]) => total + (ms as number), 0)).toBe(4800);
+});
+
+it("says it again for a picture saved after the last message has gone", async () => {
+  const game = await boot({});
+  for (const k of ["Enter", "l"]) game.press(k);
+  game.play(5_000);
+  game.press("l");
+  game.play(5_000);
+
+  expect(game.downloads).toHaveLength(2);
+  expect(timed(game.shown).filter(([text]) => text === SAVED)).toEqual([[SAVED, 3000], [SAVED, 3000]]);
 });
