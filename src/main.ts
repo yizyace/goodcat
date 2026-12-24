@@ -627,13 +627,13 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault(); return;
   }
   if (k === "y" && (e.ctrlKey || e.metaKey || e.altKey || editing || state !== "character-select")) return;
-  if (pauseController.paused && !pauseController.confirmingRestart && !pauseController.confirmingReturnToTitle && k !== "p" && k !== "c" && k !== "r" && k !== "t") {
+  if (pauseController.paused && !pauseController.confirmingRestart && !pauseController.confirmingReturnToTitle && k !== "p" && k !== "c" && k !== "r" && k !== "t" && k !== "escape") {
     keys.delete(k);
     justPressed.delete(k);
     if (GAME_KEYS.has(k)) e.preventDefault();
     return;
   }
-  if (pauseController.confirmingRestart || pauseController.confirmingReturnToTitle || (pauseController.paused && (k === "r" || k === "t"))) { pauseController.handleKeyDown(e); return; }
+  if (pauseController.confirmingRestart || pauseController.confirmingReturnToTitle || (pauseController.paused && (k === "r" || k === "t" || k === "escape"))) { pauseController.handleKeyDown(e); return; }
   if (state === "playing") pauseController.handleKeyDown(e);
   if (pauseController.countdown !== null) { keys.delete(k); justPressed.delete(k); return; }
   if (!keys.has(k)) justPressed.add(k);
