@@ -3930,6 +3930,9 @@ function frame(timestamp: number): void {
 }
 
 function syncThemeColor(): void {
+  // Some non-browser hosts used by the existing game tests provide only the
+  // DOM surface the renderer needs. Theme metadata is optional in those hosts.
+  if (typeof document.querySelector !== "function") return;
   const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (!themeColor) return;
   const color = state === "playing" || state === "intermission"
