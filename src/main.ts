@@ -21,6 +21,7 @@ import { countKittens } from "./game/kittenCounts";
 import { advanceLastKittenCue, createLastKittenCueState, type CueDirection } from "./game/lastKittenCue";
 import { isKittenNameVisible, KITTEN_NAMES } from "./extras/kittenNames";
 import { formatLevelBanner } from "./extras/levelNames";
+import { BUBBLE_EDGE, BUBBLE_FILL, getHeroSpeechBubble, isHeroSpeechVisible, separateHeroSpeechBubbles } from "./extras/heroSpeech";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
@@ -221,6 +222,7 @@ type Particle = Vec & {
 // --- State ---------------------------------------------------------------
 
 let state: GameState = "mode-select";
+let playStartedAt = 0;
 const lowFlash = createLowFlashPreference();
 const highContrast = createHighContrastPreference();
 let headerFeedback = "";
@@ -812,6 +814,7 @@ function startGame(restartPaused = false): void {
   // Theme song is for the menus; gameplay has its own ambient sounds.
   pauseThemeMusic();
   state = "playing";
+  playStartedAt = gameplayNow();
   lastKittenCue = createLastKittenCueState();
   syncGameplayHelpVisibility();
   if (restartPaused) pauseController.setPaused(true);
@@ -2308,6 +2311,36 @@ function renderPlaying(): void {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(formatLevelBanner(level, isNight), W / 2, H / 2);
+  }
+
+  // Opening lines appear just after the level banner and use the pause-aware game clock.
+  const speechElapsed = currentGameplayNow - playStartedAt;
+  if (isHeroSpeechVisible(speechElapsed)) {
+    const bubbles = separateHeroSpeechBubbles(players.map((player) => getHeroSpeechBubble({ id: player.character.id, x: player.x, y: player.y }, { width: W, height: H })).filter((bubble) => bubble !== null), { width: W, height: H });
+    for (const bubble of bubbles) {
+      if (!bubble) continue;
+      ctx.save();
+      ctx.font = "16px system-ui";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = BUBBLE_EDGE;
+      ctx.fillStyle = BUBBLE_FILL;
+      ctx.beginPath();
+      ctx.roundRect(bubble.x, bubble.y, bubble.width, bubble.height, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(bubble.tailX - 7, bubble.tailY - 1);
+      ctx.lineTo(bubble.tailX, bubble.tailY + 8);
+      ctx.lineTo(bubble.tailX + 7, bubble.tailY - 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#172033";
+      ctx.fillText(bubble.text, bubble.x + bubble.width / 2, bubble.y + bubble.height / 2);
+      ctx.restore();
+    }
   }
 
   // Level-complete banner: only fires when all kittens (and boss, if any) are done.
