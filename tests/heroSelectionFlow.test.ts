@@ -52,8 +52,16 @@ async function boot(storage: StorageMode) {
   let nextFrame: ((time: number) => void) | null = null;
   let time = 0;
   let drawn: string[] = [];
+  let lastText = "";
+  let highlightedPlayerCount: 1 | 2 = 1;
 
-  const ctx = anything({ fillText: (text: string) => { drawn.push(String(text)); } });
+  const ctx = anything({
+    fillText: (text: string) => { lastText = String(text); drawn.push(lastText); },
+    stroke: () => {
+      if (lastText === "1 PLAYER") highlightedPlayerCount = 1;
+      if (lastText === "2 PLAYERS") highlightedPlayerCount = 2;
+    },
+  });
   const elements = new Map<string, unknown>();
   const canvas = element({ width: 960, height: 640, getContext: () => ctx });
   const win: any = {
@@ -129,6 +137,9 @@ async function boot(storage: StorageMode) {
     press,
     highlighted,
     picking,
+    titleHighlight() { tick(); return highlightedPlayerCount; },
+    savedPlayerCount() { return storage !== "throwing-methods" && storage !== "throwing-property" ? Number(storage.data.get("goodcat.playerCount") ?? "1") : 1; },
+    visible() { tick(); return [...drawn]; },
     open(players: 1 | 2) { press(String(players)); press("Enter"); },
     /** Leave a running game for the title screen. */
     quit() { press("Escape"); },
@@ -142,6 +153,67 @@ afterEach(() => {
 });
 
 describe("remembered hero across selection flows", () => {
+  it("keeps title selection and saved player count intact through the keyboard guide", async () => {
+    const storage = memoryStorage(new Map([["goodcat.playerCount", "1"]]));
+    const game = await boot(storage);
+
+    game.press("ArrowRight");
+    expect(game.titleHighlight()).toBe(2);
+    expect(game.savedPlayerCount()).toBe(1);
+
+    game.press("h");
+    expect(game.visible()).toContain("KEYBOARD GUIDE");
+    game.press("ArrowRight");
+    expect(game.savedPlayerCount()).toBe(1);
+    game.press("ArrowDown");
+    expect(game.savedPlayerCount()).toBe(1);
+    game.press("ArrowLeft");
+    expect(game.savedPlayerCount()).toBe(1);
+    game.press("ArrowUp");
+    expect(game.savedPlayerCount()).toBe(1);
+    game.press("h");
+    expect(game.visible()).toContain("How many players?");
+    expect(game.titleHighlight()).toBe(2);
+    expect(game.savedPlayerCount()).toBe(1);
+
+    game.press("h");
+    expect(game.visible()).toContain("KEYBOARD GUIDE");
+    game.press("Escape");
+    expect(game.visible()).toContain("How many players?");
+    expect(game.titleHighlight()).toBe(2);
+    expect(game.savedPlayerCount()).toBe(1);
+
+    game.press("Enter");
+    expect(storage.data.get("goodcat.playerCount")).toBe("2");
+    expect(game.picking()).toBe(1);
+    game.press("Enter");
+    game.press("Enter");
+    game.press("p");
+    expect(game.visible()).toContain("PAUSED");
+    game.press("h");
+    expect(game.visible()).toContain("PAUSED");
+    expect(game.visible()).not.toContain("KEYBOARD GUIDE");
+  });
+
+  it("preserves a one-player highlight when the saved count is two", async () => {
+    const storage = memoryStorage(new Map([["goodcat.playerCount", "2"]]));
+    const game = await boot(storage);
+
+    game.press("ArrowLeft");
+    expect(game.titleHighlight()).toBe(1);
+    expect(game.savedPlayerCount()).toBe(2);
+    game.press("h");
+    expect(game.visible()).toContain("KEYBOARD GUIDE");
+    game.press("ArrowDown");
+    game.press("ArrowRight");
+    game.press("ArrowUp");
+    expect(game.savedPlayerCount()).toBe(2);
+    game.press("Escape");
+    expect(game.visible()).toContain("How many players?");
+    expect(game.titleHighlight()).toBe(1);
+    expect(game.savedPlayerCount()).toBe(2);
+  });
+
   it("remembers a confirmed solo hero in the same session and after reload", async () => {
     const storage = memoryStorage();
     const first = await boot(storage);
