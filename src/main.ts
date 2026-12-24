@@ -262,6 +262,8 @@ let shownHeaderMessage: HeaderMessage | null = null;
 let queuedHeaderFeedback: HeaderMessage[] = [];
 /** Pictures and stickers wait for their turn. */
 function queueHeaderFeedback(text: string, duration: number, look: HeaderMessage["look"] = {}): void {
+  if (text === "Picture saved to this device" &&
+      (shownHeaderMessage?.text === text || queuedHeaderFeedback.some((message) => message.text === text))) return;
   queuedHeaderFeedback.push({ text, duration, look });
 }
 /** Settings answer at once. A message they interrupt comes back for the rest of its time. */
