@@ -86,6 +86,11 @@ let ctx = canvas.getContext("2d")!;
 let pauseOverlay = false;
 let pauseCountdown: number | null = null;
 const gameplayClock = createGameplayClock(() => performance.now());
+const GAME_TITLE = "Super Kitties — Kitty Rescue!";
+function syncDocumentTitle(paused: boolean): void {
+  document.title = paused ? `Paused ${GAME_TITLE}` : GAME_TITLE;
+}
+syncDocumentTitle(false);
 let motionPreference: MotionPreference = "full";
 subscribeToMotionPreference(preference => { motionPreference = preference; });
 const pauseController = createPauseController({
@@ -106,6 +111,7 @@ const pauseController = createPauseController({
   onBlur: () => { keys.clear(); justPressed.clear(); },
   onCountdown: (digit) => { pauseCountdown = digit; },
   onChange: (paused) => {
+  syncDocumentTitle(paused);
   pauseOverlay = paused;
   gameplayClock.setPaused(paused);
   syncGameplayHelpVisibility();
