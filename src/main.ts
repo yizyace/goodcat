@@ -4,6 +4,7 @@ import { ARROW_CONTROLS, CHARACTERS, createGameplayClock, expireMoonlightPower, 
 import { addLifetimeRescues, LIFETIME_RESCUES_INK, LIFETIME_RESCUES_Y, readLifetimeRescues } from "./extras/lifetimeRescues";
 import { awardFirstKittenSticker, FIRST_KITTEN_STICKER_DURATION_MS, FIRST_KITTEN_STICKER_INK, FIRST_KITTEN_STICKER_MESSAGE, FIRST_KITTEN_STICKER_TEXT } from "./extras/firstKittenSticker";
 import { createPauseController } from "./game/pause";
+import { resetLiveScore } from "./liveScore";
 import { handleGuideKey } from "./keyboardGuide";
 import { getSelectionMovementHint } from "./selectionMovementHint";
 import { getHeroPowerDescriptionById } from "./heroPowerDescription";
@@ -44,6 +45,13 @@ import { drawStickerAlbum, readEarnedStickers, type StorageLike } from "./extras
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = document.getElementById("app")!;
 const scoreEl = document.getElementById("score")!;
+function resetCurrentLiveScore(): void {
+  resetLiveScore({
+    get score() { return score; },
+    set score(value: number) { score = value; },
+    header: scoreEl,
+  });
+}
 const kittenCountsEl = document.getElementById("kitten-counts")!;
 const soundIndicator = document.getElementById("sound-indicator")!;
 const unpausedDocumentTitle = document.title;
@@ -98,8 +106,7 @@ const pauseController = createPauseController({
     keys.clear();
     justPressed.clear();
     scoreEntry = null;
-    score = 0;
-    scoreEl.textContent = "0";
+    resetCurrentLiveScore();
     resumeThemeMusic();
     enterModeSelect();
     syncGameplayHelpVisibility();
@@ -1158,6 +1165,7 @@ function updateScoreEntry(): void {
     // After submission, ENTER returns to mode-select for a fresh game.
     if (consumeJust("enter") || consumeJust(" ") || consumeJust("escape")) {
       scoreEntry = null;
+      resetCurrentLiveScore();
       enterModeSelect();
     }
   }
@@ -1295,6 +1303,7 @@ function updatePlaying(): void {
   if (consumeJust("escape")) {
     stopBeamSound();
     for (const p of players) endPower(p);
+    resetCurrentLiveScore();
     resumeThemeMusic();
     enterModeSelect();
     return;
