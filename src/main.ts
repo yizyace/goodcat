@@ -7,6 +7,7 @@ import { createPauseController } from "./game/pause";
 import { handleGuideKey, nextGuideSection, guideView, type GuideSection } from "./keyboardGuide";
 import { getSelectionMovementHint } from "./selectionMovementHint";
 import { getHeroPowerDescriptionById } from "./heroPowerDescription";
+import { drawHeroes } from "./heroes";
 import { chooseRandomAvailableHero } from "./randomHeroSelection";
 import { RandomHeroUndo } from "./randomHeroUndo";
 import { readPlayerCountPreference, writePlayerCountPreference } from "./playerCountPreference";
@@ -2424,7 +2425,7 @@ function drawKeyboardGuide(): void {
 }
 
 function drawHeroesGuideSection(context: CanvasRenderingContext2D, body: Readonly<{ x: number; y: number; width: number; height: number }>): void {
-  context.save(); context.beginPath(); context.rect(body.x, body.y, body.width, body.height); context.restore();
+  drawHeroes(context, body);
 }
 
 // Stable separation keeps the objectives section independently editable.
