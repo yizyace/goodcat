@@ -58,6 +58,27 @@ const soundIndicator = document.getElementById("sound-indicator")!;
 const unpausedDocumentTitle = document.title;
 let gameplayHelpVisible = readHelpPreference().visible;
 const gameplayHelp = document.getElementById("help")!;
+let cursorHideTimer: ReturnType<typeof setTimeout> | null = null;
+let cursorWasActive = false;
+function clearCursorHideTimer(): void {
+  if (cursorHideTimer !== null) clearTimeout(cursorHideTimer);
+  cursorHideTimer = null;
+}
+function syncCanvasCursor(): void {
+  const active = state === "playing" && !pauseController.paused;
+  if (active === cursorWasActive) return;
+  cursorWasActive = active;
+  clearCursorHideTimer();
+  canvas.style.cursor = "default";
+  if (active) cursorHideTimer = setTimeout(() => { canvas.style.cursor = "none"; cursorHideTimer = null; }, 2000);
+}
+canvas.addEventListener("mousemove", () => {
+  canvas.style.cursor = "default";
+  clearCursorHideTimer();
+  if (state === "playing" && !pauseController.paused) {
+    cursorHideTimer = setTimeout(() => { canvas.style.cursor = "none"; cursorHideTimer = null; }, 2000);
+  }
+});
 function updateResponsiveLayout(): void {
   const narrow = innerWidth < 701;
   const help = gameplayHelp;
@@ -119,6 +140,7 @@ const pauseController = createPauseController({
   gameplayClock.setPaused(paused);
   document.title = paused ? `Paused — ${unpausedDocumentTitle}` : unpausedDocumentTitle;
   syncGameplayHelpVisibility();
+  syncCanvasCursor();
   },
 });
 const pauseView = createHoldPauseView();
@@ -4066,6 +4088,7 @@ function drawBuddyBlitzball(h: Hero): void {
 let previousFrameAt: number | null = null;
 let lastCueGameplayNow = gameplayNow();
 function frame(timestamp: number): void {
+  syncCanvasCursor();
   const deltaMs = previousFrameAt === null ? 0 : Math.max(0, timestamp - previousFrameAt);
   previousFrameAt = timestamp;
   if (pauseController.countdown !== null) pauseController.advanceCountdown(deltaMs);
