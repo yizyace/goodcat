@@ -3865,8 +3865,11 @@ function drawClawSwipe(s: ClawSwipe): void {
   const now = gameplayNow();
   const age = now - s.startTime;
   const t = Math.min(1, age / s.lifetime);
-  // Strong at impact, fading to gone over the full lifetime.
-  const alpha = Math.pow(1 - t, 1.4);
+  // Keep the existing impact fade when Low Flash is off. With Low Flash on,
+  // build the stripes in gently before following the same lifetime fade.
+  const alpha = lowFlash.enabled
+    ? 0.28 * Math.min(1, Math.max(0, age / 300)) * Math.pow(1 - t, 1.4)
+    : Math.pow(1 - t, 1.4);
   // Reach grows quickly to full extension, then holds.
   const reach = GINNY_CLAW_RADIUS * Math.min(1, t * 4);
 
@@ -3897,7 +3900,7 @@ function drawSlashStripe(reach: number, alpha: number, rotation: number): void {
   ctx.fillRect(-reach, -32, reach * 2, 64);
 
   ctx.shadowColor = `rgba(255, 80, 110, ${alpha})`;
-  ctx.shadowBlur = 14;
+  ctx.shadowBlur = lowFlash.enabled ? 0 : 14;
 
   const bars = [-22, -7, 7, 22];
   for (const y of bars) {
