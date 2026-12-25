@@ -290,17 +290,18 @@ describe("the other contours", () => {
 });
 
 describe("boss movement and capture", () => {
-  it.each([false, true])("runs level 1 as before with High Contrast %s", async (contrast) => {
+  it.each([false, true])("runs level 1 as before with High Contrast enabled: %s", async (contrast) => {
     const run = await start(contrast);
     const trail: (Point | null)[] = [];
-    let caughtOn = -1;
+    let clearedOn = -1;
     play(run, () => shows(run, "Level 2 of"), (boss) => {
       trail.push(boss);
-      if (caughtOn < 0 && shows(run, "Mr. Puppypaws caught!")) caughtOn = trail.length;
+      if (clearedOn < 0 && shows(run, "Level 1 cleared!")) clearedOn = trail.length;
     });
-    expect(caughtOn, "Mr. Puppypaws was caught").toBeGreaterThan(0);
+    expect(clearedOn, "level 1 completed after the boss was caught").toBeGreaterThan(0);
+    expect(trail[clearedOn - 1], "the boss is no longer drawn after capture").toBeNull();
     // Recorded before boss contours existed: every boss position, the catch and the score.
-    expect({ frames: trail.length, caughtOn, score: run.game.header(), trail: digest(trail) }).toEqual(BASELINE_RUN);
+    expect({ frames: trail.length, caughtOn: clearedOn, score: run.game.header(), trail: digest(trail) }).toEqual(BASELINE_RUN);
   }, 120_000);
 });
 
