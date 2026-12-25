@@ -2830,7 +2830,7 @@ function renderPlaying(): void {
 
   // Level-complete banner: only fires when all kittens (and boss, if any) are done.
   const allDone = kittens.length > 0 && kittens.every((k) => k.saved) && (!boss || boss.caught);
-  if (allDone) {
+  if (allDone && state !== "intermission") {
     ctx.fillStyle = "rgba(0,0,0,0.35)";
     ctx.fillRect(0, H / 2 - 60, W, 120);
     ctx.fillStyle = "#ffd0e8";
