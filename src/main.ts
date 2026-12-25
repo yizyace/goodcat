@@ -681,6 +681,7 @@ window.addEventListener("keydown", (e) => {
     if (!e.repeat && !volumeKeysHeld.has(k)) {
       volumeKeysHeld.add(k);
       const channel: AudioChannel = k === "j" || k === "k" ? "music" : "effects";
+      if ((k === "k" || k === "i") && muted) soundController.setMuted(false);
       volumeLevels = adjustAudioVolume(volumeLevels, channel, k === "j" || k === "u" ? -10 : 10);
       writeAudioVolumeLevels(volumeLevels);
       updateAudioLevels();
