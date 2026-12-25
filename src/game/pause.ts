@@ -24,6 +24,11 @@ export function createPauseController({ onChange, onBlur, onCountdown, onRestart
     get confirmingRestart() { return confirmingRestart; },
     get confirmingReturnToTitle() { return confirmingReturnToTitle; },
     setPaused(next: boolean) { paused = next; onChange(next); },
+    handlePointerActivation() {
+      if (!paused || digit !== null || confirmingRestart || confirmingReturnToTitle) return;
+      elapsed = 0;
+      setDigit(3);
+    },
     handleKeyDown(event: PauseKeyEvent) {
       const key = event.key.toLowerCase();
       if (confirmingReturnToTitle) {

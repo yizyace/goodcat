@@ -191,7 +191,16 @@ function handleTitleCardPointer(clientX: number, clientY: number): void {
 
 canvas.addEventListener("click", (event: MouseEvent) => {
   if (event.button !== 0) return;
+  if (state === "playing") {
+    pauseController.handlePointerActivation();
+    return;
+  }
   handleTitleCardPointer(event.clientX, event.clientY);
+});
+canvas.addEventListener("pointerdown", (event: PointerEvent) => {
+  if (event.isPrimary && event.pointerType === "touch" && state === "playing") {
+    pauseController.handlePointerActivation();
+  }
 });
 canvas.addEventListener("touchstart", (event: TouchEvent) => {
   if (event.touches.length > 1 || event.changedTouches.length > 1) return;
