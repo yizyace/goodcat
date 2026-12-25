@@ -343,6 +343,11 @@ const lowFlash = createLowFlashPreference();
 const highContrast = createHighContrastPreference();
 let headerFeedback = "";
 let headerFeedbackUntil = 0;
+// This timer spans games, but advances only while a level is actively running.
+let activeLevelPlayMs = 0;
+const PAW_STRETCH_INTERVAL_MS = 30 * 60 * 1000;
+const PAW_STRETCH_DURATION_MS = 5 * 1000;
+let lastHeaderRenderAt: number | null = null;
 type HeaderMessage = { text: string; duration: number; look: { ink?: string; size?: string } };
 let shownHeaderMessage: HeaderMessage | null = null;
 let queuedHeaderFeedback: HeaderMessage[] = [];
@@ -2158,8 +2163,16 @@ function emitBossCaughtBurst(x: number, y: number): void {
 function render(): void {
   if (state !== "playing" && state !== "intermission") clearLastKittenAnnouncement();
   const now = performance.now();
-  if (now >= headerFeedbackUntil) shownHeaderMessage = null;
-  if (now >= headerFeedbackUntil && queuedHeaderFeedback.length > 0) {
+  const pawStretchDueAt = Math.floor(activeLevelPlayMs / PAW_STRETCH_INTERVAL_MS) * PAW_STRETCH_INTERVAL_MS;
+  const pawStretchVisible = state === "playing" && pawStretchDueAt >= PAW_STRETCH_INTERVAL_MS &&
+    activeLevelPlayMs < pawStretchDueAt + PAW_STRETCH_DURATION_MS;
+  const previousRenderAt = lastHeaderRenderAt;
+  lastHeaderRenderAt = now;
+  if (pawStretchVisible && previousRenderAt !== null && headerFeedback && previousRenderAt < headerFeedbackUntil) {
+    headerFeedbackUntil += Math.max(0, now - previousRenderAt);
+  }
+  if (!pawStretchVisible && now >= headerFeedbackUntil) shownHeaderMessage = null;
+  if (!pawStretchVisible && now >= headerFeedbackUntil && queuedHeaderFeedback.length > 0) {
     const next = queuedHeaderFeedback.shift()!;
     headerFeedback = next.text;
     headerFeedbackUntil = now + next.duration;
@@ -2174,11 +2187,11 @@ function render(): void {
     if (kittenCountsEl.textContent !== label) { kittenCountsEl.textContent = label; updateResponsiveLayout(); }
   }
   const titleEl = document.getElementById("title");
-  const titleText = now < headerFeedbackUntil ? headerFeedback : "Super Kitties 🦸‍♀️";
+  const titleText = pawStretchVisible ? "Time for a paw stretch?" : now < headerFeedbackUntil ? headerFeedback : "Super Kitties 🦸‍♀️";
   if (titleEl && titleEl.textContent !== titleText) titleEl.textContent = titleText;
   if (titleEl) {
-    titleEl.style.color = shownHeaderMessage?.look.ink ?? "";
-    titleEl.style.fontSize = shownHeaderMessage?.look.size ?? "";
+    titleEl.style.color = pawStretchVisible ? "" : shownHeaderMessage?.look.ink ?? "";
+    titleEl.style.fontSize = pawStretchVisible ? "" : shownHeaderMessage?.look.size ?? "";
   }
   const smallTitle = document.getElementById("small-title");
   const smallStatus = document.getElementById("small-status");
@@ -4193,6 +4206,7 @@ function drawBuddyBlitzball(h: Hero): void {
 // --- Loop ----------------------------------------------------------------
 
 let previousFrameAt: number | null = null;
+let previousFrameWasActivePlay = false;
 let lastCueGameplayNow = gameplayNow();
 function frame(timestamp: number): void {
   syncCanvasCursor();
@@ -4201,6 +4215,9 @@ function frame(timestamp: number): void {
   if (pauseController.countdown !== null) pauseController.advanceCountdown(deltaMs);
   else pauseController.advanceInactivity(deltaMs, state === "playing");
   update();
+  const activePlay = state === "playing" && !pauseController.paused && pauseController.countdown === null;
+  if (activePlay && previousFrameWasActivePlay) activeLevelPlayMs += deltaMs;
+  previousFrameWasActivePlay = activePlay;
   render();
   requestAnimationFrame(frame);
 }
