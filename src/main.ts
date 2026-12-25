@@ -1092,7 +1092,7 @@ function pointsForBoss(b: Boss, now: number): number {
 function awardPoints(amount: number, atX: number, atY: number): void {
   score += amount;
   scoreEl.textContent = score.toLocaleString();
-  if (state === "playing" && !announcedNewBestScore && score > topScoreFor(mode)) {
+  if (state === "playing" && !announcedNewBestScore && hasStoredScoreFor(mode) && score > topScoreFor(mode)) {
     announcedNewBestScore = true;
     queueHeaderFeedback("New best score!", 3000);
   }
@@ -1783,6 +1783,10 @@ function topScoreFor(modeKind: 1 | 2): number {
   const sb = loadScoreboard();
   const list = modeKind === 1 ? sb.p1 : sb.p2;
   return list.length === 0 ? 0 : list[0].score;
+}
+function hasStoredScoreFor(modeKind: 1 | 2): boolean {
+  const sb = loadScoreboard();
+  return (modeKind === 1 ? sb.p1 : sb.p2).length > 0;
 }
 
 // --- End-of-game / score entry ------------------------------------------
