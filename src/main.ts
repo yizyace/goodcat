@@ -481,6 +481,7 @@ const KITTEN_COLORS = ["#fff4d6", "#cdb6ff", "#b6f0ff", "#ffd6e8", "#d6ffc7", "#
 const PARTICLE_COLORS = ["#ff7ab8", "#ffb3d9", "#ffd166", "#fff3a3", "#b39dff", "#a8e6ff"];
 
 let score = 0;
+let announcedNewBestScore = false;
 
 // --- City map ------------------------------------------------------------
 
@@ -1027,6 +1028,7 @@ function startGame(restartPaused = false): void {
     });
   }
   score = 0;
+  announcedNewBestScore = false;
   scoreEl.textContent = "0";
   particles.length = 0;
   powerUps.length = 0;
@@ -1090,6 +1092,10 @@ function pointsForBoss(b: Boss, now: number): number {
 function awardPoints(amount: number, atX: number, atY: number): void {
   score += amount;
   scoreEl.textContent = score.toLocaleString();
+  if (state === "playing" && !announcedNewBestScore && hasStoredScoreFor(mode) && score > topScoreFor(mode)) {
+    announcedNewBestScore = true;
+    queueHeaderFeedback("New best score!", 3000);
+  }
   floatingScores.push({
     x: atX,
     y: atY,
@@ -1777,6 +1783,10 @@ function topScoreFor(modeKind: 1 | 2): number {
   const sb = loadScoreboard();
   const list = modeKind === 1 ? sb.p1 : sb.p2;
   return list.length === 0 ? 0 : list[0].score;
+}
+function hasStoredScoreFor(modeKind: 1 | 2): boolean {
+  const sb = loadScoreboard();
+  return (modeKind === 1 ? sb.p1 : sb.p2).length > 0;
 }
 
 // --- End-of-game / score entry ------------------------------------------
