@@ -342,6 +342,10 @@ const lowFlash = createLowFlashPreference();
 const highContrast = createHighContrastPreference();
 let headerFeedback = "";
 let headerFeedbackUntil = 0;
+// This timer spans games, but advances only while a level is actively running.
+let activeLevelPlayMs = 0;
+const PAW_STRETCH_INTERVAL_MS = 30 * 60 * 1000;
+const PAW_STRETCH_DURATION_MS = 5 * 1000;
 type HeaderMessage = { text: string; duration: number; look: { ink?: string; size?: string } };
 let shownHeaderMessage: HeaderMessage | null = null;
 let queuedHeaderFeedback: HeaderMessage[] = [];
@@ -2158,11 +2162,14 @@ function render(): void {
     if (kittenCountsEl.textContent !== label) { kittenCountsEl.textContent = label; updateResponsiveLayout(); }
   }
   const titleEl = document.getElementById("title");
-  const titleText = now < headerFeedbackUntil ? headerFeedback : "Super Kitties 🦸‍♀️";
+  const pawStretchDueAt = Math.floor(activeLevelPlayMs / PAW_STRETCH_INTERVAL_MS) * PAW_STRETCH_INTERVAL_MS;
+  const pawStretchVisible = pawStretchDueAt >= PAW_STRETCH_INTERVAL_MS &&
+    activeLevelPlayMs < pawStretchDueAt + PAW_STRETCH_DURATION_MS;
+  const titleText = pawStretchVisible ? "Time for a paw stretch?" : now < headerFeedbackUntil ? headerFeedback : "Super Kitties 🦸‍♀️";
   if (titleEl && titleEl.textContent !== titleText) titleEl.textContent = titleText;
   if (titleEl) {
-    titleEl.style.color = shownHeaderMessage?.look.ink ?? "";
-    titleEl.style.fontSize = shownHeaderMessage?.look.size ?? "";
+    titleEl.style.color = pawStretchVisible ? "" : shownHeaderMessage?.look.ink ?? "";
+    titleEl.style.fontSize = pawStretchVisible ? "" : shownHeaderMessage?.look.size ?? "";
   }
   const smallTitle = document.getElementById("small-title");
   const smallStatus = document.getElementById("small-status");
@@ -4182,6 +4189,7 @@ function frame(timestamp: number): void {
   syncCanvasCursor();
   const deltaMs = previousFrameAt === null ? 0 : Math.max(0, timestamp - previousFrameAt);
   previousFrameAt = timestamp;
+  if (state === "playing" && !pauseController.paused && pauseController.countdown === null) activeLevelPlayMs += deltaMs;
   if (pauseController.countdown !== null) pauseController.advanceCountdown(deltaMs);
   else pauseController.advanceInactivity(deltaMs, state === "playing");
   update();
