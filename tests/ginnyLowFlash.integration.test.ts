@@ -140,6 +140,16 @@ const footprint = (slash: Slash) => ({ x: slash.x, y: slash.y, shapes: slash.pai
 
 function expectGentle(slash: Slash, age: number) {
   expect(strength(slash), `strength at ${age} ms`).toBeLessThanOrEqual(0.5);
+  // Canvas composites each paint over the preceding one. Check the brightest
+  // stripe centre: its slab (0.6a), white bar (a), and pink bar (a) overlap.
+  const centerAlpha = [["fillRect", 0.6, 0], ["stroke", 1, 9], ["stroke", 1, 3]]
+    .reduce((visible, [kind, opacity, width]) => {
+    const source = Math.max(0, ...slash.paints
+      .filter((paint) => paint.kind === kind && (kind !== "stroke" || paint.lineWidth === width))
+      .map((paint) => kind === "fillRect" ? paint.alphas[2] : paint.alphas[0])) * opacity;
+    return visible + source * (1 - visible);
+  }, 0);
+  expect(centerAlpha, `composited stripe centre at ${age} ms`).toBeLessThanOrEqual(0.5);
   expect(slash.paints.filter((p) => p.shadowBlur !== 0), `glow at ${age} ms`).toEqual([]);
 }
 
