@@ -123,6 +123,7 @@ subscribeToMotionPreference(preference => { motionPreference = preference; });
 const pauseController = createPauseController({
   onRestart: () => { startGame(true); },
   onReturnToTitle: () => {
+    cancelPendingScoreEntry();
     stopBeamSound();
     for (const p of players) endPower(p);
     pauseController.reset();
@@ -470,6 +471,13 @@ type ScoreEntryState = {
   submitted: boolean;
 };
 let scoreEntry: ScoreEntryState | null = null;
+let scoreEntryTimer: ReturnType<typeof setTimeout> | null = null;
+
+function cancelPendingScoreEntry(): void {
+  if (scoreEntryTimer === null) return;
+  clearTimeout(scoreEntryTimer);
+  scoreEntryTimer = null;
+}
 
 type ScoreboardEntry = { name: string; score: number; date: string };
 type Scoreboard = { p1: ScoreboardEntry[]; p2: ScoreboardEntry[] };
@@ -1023,6 +1031,7 @@ function moveWithCollision(
 }
 
 function startGame(restartPaused = false): void {
+  cancelPendingScoreEntry();
   lastRescuedKittenName = null;
   pauseView.clear();
   if (!restartPaused && awardTwoHeroSticker(mode)) queueHeaderFeedback(TWO_HERO_STICKER_MESSAGE, TWO_HERO_STICKER_DURATION_MS, { ink: TWO_HERO_STICKER_INK });
@@ -1180,7 +1189,11 @@ function checkLevelComplete(): void {
   powerUps.length = 0;
   lastLevelScored = level;
   if (level >= MAX_LEVELS) {
-    setTimeout(beginScoreEntry, 1800);
+    cancelPendingScoreEntry();
+    scoreEntryTimer = setTimeout(() => {
+      scoreEntryTimer = null;
+      if (state === "playing") beginScoreEntry();
+    }, 1800);
   } else {
     intermissionEndsAt = gameplayNow() + INTERMISSION_MS;
     state = "intermission";
@@ -1477,6 +1490,7 @@ function updateCharSelect(): void {
 function updatePlaying(): void {
   if (pauseController.paused) return;
   if (consumeJust("escape")) {
+    cancelPendingScoreEntry();
     stopBeamSound();
     for (const p of players) endPower(p);
     resetCurrentLiveScore();
