@@ -683,6 +683,17 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   const k = e.key.toLowerCase();
+  // The level-cleared screen is a timed transition, not an active gameplay
+  // pause. Keep pause controls and confirmation keys out of both the pause
+  // controller and the held/just-pressed game input sets so they cannot leak
+  // into the next level. Escape is handled below by the existing intermission
+  // path and still returns to the title.
+  if (state === "intermission" && (k === "r" || k === "t" || k === "p" || k === "c" || k === "enter")) {
+    keys.delete(k);
+    justPressed.delete(k);
+    e.preventDefault();
+    return;
+  }
   if (!editing && shouldSavePausedPicture(e, pauseController.paused, state === "playing" && !pauseController.confirmingRestart && !pauseController.confirmingReturnToTitle && pauseController.countdown === null)) {
     const picture = document.createElement("canvas");
     picture.width = W;
