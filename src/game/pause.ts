@@ -25,16 +25,6 @@ export function createPauseController({ onChange, onBlur, onCountdown, onRestart
     get confirmingRestart() { return confirmingRestart; },
     get confirmingReturnToTitle() { return confirmingReturnToTitle; },
     setPaused(next: boolean) { paused = next; onChange(next); },
-    advanceInactivity(deltaMs: number, active: boolean): boolean {
-      if (!active || paused || digit !== null) { inactivityElapsed = 0; return false; }
-      inactivityElapsed += Math.max(0, deltaMs);
-      if (inactivityElapsed < 120_000) return false;
-      inactivityElapsed = 0;
-      paused = true;
-      onChange(true);
-      return true;
-    },
-    recordActivity() { inactivityElapsed = 0; },
     handleKeyDown(event: PauseKeyEvent) {
       const key = event.key.toLowerCase();
       if (confirmingReturnToTitle) {
@@ -101,6 +91,16 @@ export function createPauseController({ onChange, onBlur, onCountdown, onRestart
       if (next !== digit) setDigit(next);
       return digit;
     },
+    advanceInactivity(deltaMs: number, active: boolean): boolean {
+      if (!active || paused || digit !== null) { inactivityElapsed = 0; return false; }
+      inactivityElapsed += Math.max(0, deltaMs);
+      if (inactivityElapsed < 120_000) return false;
+      inactivityElapsed = 0;
+      paused = true;
+      onChange(true);
+      return true;
+    },
+    recordActivity() { inactivityElapsed = 0; },
     reset() { cancel(); inactivityElapsed = 0; paused = false; confirmingRestart = false; confirmingReturnToTitle = false; held.clear(); pHeld = false; cHeld = false; onChange(false); },
   };
 }
