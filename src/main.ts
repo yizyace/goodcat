@@ -3715,7 +3715,7 @@ function drawGravityBeam(from: Vec, to: Vec): void {
   ctx.beginPath();
   for (let i = 0; i <= steps; i++) {
     const x = (i / steps) * dist;
-    const y = Math.sin(x * freq - t) * amp;
+    const y = motionPreference === "full" ? Math.sin(x * freq - t) * amp : 0;
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   }
@@ -3725,7 +3725,7 @@ function drawGravityBeam(from: Vec, to: Vec): void {
   ctx.beginPath();
   for (let i = 0; i <= steps; i++) {
     const x = (i / steps) * dist;
-    const y = Math.sin(x * freq - t + Math.PI) * amp;
+    const y = motionPreference === "full" ? Math.sin(x * freq - t + Math.PI) * amp : 0;
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   }
