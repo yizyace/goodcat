@@ -1862,6 +1862,9 @@ function hasStoredScoreFor(modeKind: 1 | 2): boolean {
 // --- End-of-game / score entry ------------------------------------------
 
 function beginScoreEntry(): void {
+  // The end-of-game timer runs during the pause. Clear pause state before
+  // handing keyboard input to score entry and restore the normal tab title.
+  pauseController.reset();
   // Stop everything that loops.
   for (const p of players) endPower(p);
   stopBeamSound();
