@@ -31,7 +31,12 @@ function anything(own: Record<string | symbol, unknown> = {}): any {
  * `unsaved` is what every key without a stored value reads as. It puts an invalid
  * value wherever the game keeps a preference, without the test naming the key.
  */
-export async function boot(initial: Record<string, string> = {}, unsaved: string | null = null) {
+export async function boot(
+  initial: Record<string, string> = {},
+  unsaved: string | null = null,
+  /** May wrap or add canvas context members. Property writes land on the same object. */
+  recordCanvas?: (context: Record<string | symbol, any>) => void,
+) {
   vi.resetModules();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   let seed = 7;
@@ -64,10 +69,12 @@ export async function boot(initial: Record<string, string> = {}, unsaved: string
   const listeners: Record<string, ((event: unknown) => void)[]> = {};
   let drawn: string[] = [];
   let points: { x: number; y: number }[] = [];
-  const context = anything({
+  const contextMembers: Record<string | symbol, any> = {
     fillText: (text: string) => { drawn.push(String(text)); },
     translate: (x: number, y: number) => { points.push({ x, y }); },
-  });
+  };
+  recordCanvas?.(contextMembers);
+  const context = anything(contextMembers);
   const element = (own: Record<string, unknown> = {}) => anything({
     hidden: false, textContent: "", style: anything(),
     getBoundingClientRect: () => ({ top: 0, bottom: 20, height: 16, width: 100 }), ...own,
@@ -195,7 +202,9 @@ export async function boot(initial: Record<string, string> = {}, unsaved: string
   }
 
   return {
-    press, tick, initials,
+    press, tick, initials, down, up,
+    /** The page's "Rescued · Remaining" line. */
+    kittenCounts: (): string => String(byId("kitten-counts").textContent),
     /** Every element made for the menu song. */
     themes: () => audios.filter((a) => a.src.includes("game-intro-theme-song")),
     /** Everything in storage, as a reload would find it. */
