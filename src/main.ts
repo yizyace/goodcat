@@ -403,6 +403,7 @@ const BOSS_MIN_POINTS = KITTEN_MIN_POINTS * BOSS_POINTS_MULTIPLIER;
 // Intermission between levels — pause + brief banner before next level starts.
 const INTERMISSION_MS = 2500;
 let intermissionEndsAt = 0;
+let intermissionTimer: ReturnType<typeof setTimeout> | null = null;
 let lastLevelScored = 0;
 
 // Floating "+points" callouts so kids see what each catch was worth.
@@ -1115,7 +1116,10 @@ function checkLevelComplete(): void {
     state = "intermission";
     kittenSpeech = createKittenSpeechState();
     syncGameplayHelpVisibility();
-    setTimeout(advanceLevel, INTERMISSION_MS);
+    intermissionTimer = setTimeout(() => {
+      intermissionTimer = null;
+      if (state === "intermission") advanceLevel();
+    }, INTERMISSION_MS);
   }
 }
 
@@ -1228,6 +1232,16 @@ function update(): void {
 }
 
 function updateIntermission(): void {
+  if (consumeJust("escape")) {
+    if (intermissionTimer !== null) clearTimeout(intermissionTimer);
+    intermissionTimer = null;
+    stopBeamSound();
+    resetCurrentLiveScore();
+    resumeThemeMusic();
+    enterModeSelect();
+    syncGameplayHelpVisibility();
+    return;
+  }
   // Floating-score particles still drift up during the pause for a nice
   // "tally" feel, but otherwise the world is frozen.
   for (const fs of floatingScores) {
