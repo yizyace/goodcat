@@ -743,7 +743,7 @@ window.addEventListener("keyup", (e) => { keys.delete(e.key.toLowerCase()); volu
 window.addEventListener("blur", () => {
   pauseView.clear();
   volumeKeysHeld.clear();
-  if (state !== "playing") return;
+  if (state !== "playing" && state !== "intermission") return;
   pauseController.handleBlur();
 });
 
