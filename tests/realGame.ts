@@ -95,7 +95,16 @@ export async function boot(initial: Record<string, string> = {}, unsaved: string
   vi.stubGlobal("innerHeight", 800);
   vi.stubGlobal("location", { search: "", hash: "" });
   vi.stubGlobal("HTMLElement", class {});
-  vi.stubGlobal("Audio", function () { return anything({ play: () => Promise.resolve() }); });
+  const audios: { src: string; loop: boolean; paused: boolean }[] = [];
+  vi.stubGlobal("Audio", function (src: unknown) {
+    const audio = anything({
+      src: String(src), loop: false, paused: true,
+      play: () => { audio.paused = false; return Promise.resolve(); },
+      pause: () => { audio.paused = true; },
+    });
+    audios.push(audio);
+    return audio;
+  });
   vi.stubGlobal("AudioContext", function () { return anything(); });
   let nextFrame: ((time: number) => void) | null = null;
   vi.stubGlobal("requestAnimationFrame", (fn: (time: number) => void) => {
@@ -150,7 +159,7 @@ export async function boot(initial: Record<string, string> = {}, unsaved: string
   }
 
   /** Plays every level: walk into orbs for the kittens, then run down the boss. */
-  function finishRun() {
+  function finishRun(done: () => boolean = onScoreScreen) {
     let hero = { x: 480, y: 320 };
     const held = new Set<string>();
     const steer = (keys: string[]) => {
@@ -159,7 +168,7 @@ export async function boot(initial: Record<string, string> = {}, unsaved: string
     };
     const route = [[40, 40], [920, 40], [920, 140], [40, 140], [40, 240], [920, 240], [920, 340], [40, 340], [40, 440], [920, 440], [920, 540], [40, 540], [40, 600], [920, 600]];
     let stop = 0;
-    for (let frame = 0; frame < 150_000 && !onScoreScreen(); frame++) {
+    for (let frame = 0; frame < 150_000 && !done(); frame++) {
       tick();
       // A hero is drawn at its position and then moved only by its little bob.
       const at = points.findLastIndex((p, i) => points[i + 1]?.x === 0 && Math.abs(points[i + 1].y) <= 2 && p.x > 0);
@@ -175,7 +184,7 @@ export async function boot(initial: Record<string, string> = {}, unsaved: string
       steer(keys);
     }
     steer([]);
-    expect(onScoreScreen(), "the bot reached the score screen").toBe(true);
+    expect(done(), "the bot reached its goal").toBe(true);
   }
 
   /** The three letters in the score-entry slots, as drawn. */
@@ -187,6 +196,8 @@ export async function boot(initial: Record<string, string> = {}, unsaved: string
 
   return {
     press, tick, initials,
+    /** Every element made for the menu song. */
+    themes: () => audios.filter((a) => a.src.includes("game-intro-theme-song")),
     /** Everything in storage, as a reload would find it. */
     stored: (): Record<string, string> => Object.fromEntries(data), header, shows, earnPoints, finishRun, onScoreScreen,
     board: () => data.get(SCOREBOARD_KEY),
