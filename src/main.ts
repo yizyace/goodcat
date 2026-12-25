@@ -645,6 +645,9 @@ window.addEventListener("keydown", (e) => {
   }
   if (state === "character-select" && isSaveHeroPictureKey(e.key, e.repeat, e.ctrlKey, e.metaKey, e.altKey) && !editing) {
     const highlighted = CHARACTERS[charSelectIdx];
+    const selectedCapeIndex = charSelectingPlayer === 0 ? p1CapeIndex : p2CapeIndex;
+    const selectedHatIndex = charSelectingPlayer === 0 ? p1HatIndex : p2HatIndex;
+    const dressedHero = getCapeColour(highlighted, selectedCapeIndex);
     queueHeaderFeedback(HERO_PICTURE_SAVED_TEXT, 3000);
     void saveHeroPicture({
       canvas,
@@ -655,7 +658,8 @@ window.addEventListener("keydown", (e) => {
         pictureCtx.scale(2.4, 2.4);
         const previous = ctx;
         ctx = pictureCtx;
-        try { drawHeroBody(highlighted, 1); } finally { ctx = previous; }
+        try { drawHeroBody(dressedHero, 1); } finally { ctx = previous; }
+        drawHeroHat(pictureCtx, highlighted, selectedHatIndex, 0, 0, 1);
         pictureCtx.restore();
       },
     });
