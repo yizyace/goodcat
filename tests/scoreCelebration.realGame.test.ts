@@ -141,4 +141,42 @@ describe("finishing all seven levels", () => {
     expect(Math.abs(saved - 3000)).toBeLessThanOrEqual(5 * FRAME_MS);
     expectOneShortTurn(run.titles.slice(opened));
   }, TIMEOUT);
+
+  it("drops the completion message when leaving immediately, whether shown or queued", async () => {
+    if (runLength === undefined) {
+      const reference = await play();
+      reference.until(reference.game.onScoreScreen);
+      runLength = reference.titles.length;
+      restoreGame();
+    }
+    const shown = await play();
+    shown.until(shown.game.onScoreScreen);
+    // Render until the completion copy has its turn, then leave before expiry.
+    for (let i = 0; i < 250 && shown.titles.at(-1) !== HOME; i++) shown.game.tick();
+    expect(document.getElementById("title")!.textContent).toBe(HOME);
+    shown.game.press("Enter");
+    shown.game.press("Enter");
+    shown.game.press("Enter");
+    expect(shown.game.onScoreScreen()).toBe(false);
+    for (let i = 0; i < 220; i++) shown.game.tick();
+    expect(document.getElementById("title")!.textContent).toContain(OPENING_TITLE);
+
+    const queued = await play();
+    let asked = false;
+    queued.until(() => {
+      if (!asked && queued.titles.length >= runLength! - 40) {
+        asked = true;
+        for (const key of ["p", "n", "p"]) queued.game.press(key);
+      }
+      return queued.game.onScoreScreen();
+    });
+    expect(queued.titles.at(-1)).toBe(SAVED);
+    // The completion message is queued behind the still active save notice.
+    queued.game.press("Enter");
+    queued.game.press("Enter");
+    queued.game.press("Enter");
+    expect(queued.game.onScoreScreen()).toBe(false);
+    for (let i = 0; i < 250; i++) queued.game.tick();
+    expect(document.getElementById("title")!.textContent).toContain(OPENING_TITLE);
+  }, TIMEOUT);
 });

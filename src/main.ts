@@ -336,6 +336,14 @@ let headerFeedbackUntil = 0;
 type HeaderMessage = { text: string; duration: number; look: { ink?: string; size?: string } };
 let shownHeaderMessage: HeaderMessage | null = null;
 let queuedHeaderFeedback: HeaderMessage[] = [];
+const COMPLETED_GAME_MESSAGE = "Every kitten is home.";
+function clearCompletedGameMessage(): void {
+  queuedHeaderFeedback = queuedHeaderFeedback.filter((message) => message.text !== COMPLETED_GAME_MESSAGE);
+  if (shownHeaderMessage?.text !== COMPLETED_GAME_MESSAGE) return;
+  shownHeaderMessage = null;
+  headerFeedback = "";
+  headerFeedbackUntil = 0;
+}
 /** Pictures and stickers wait for their turn. */
 function queueHeaderFeedback(text: string, duration: number, look: HeaderMessage["look"] = {}): void {
   if (text === "Picture saved to this device" &&
@@ -1312,6 +1320,7 @@ function updateScoreEntry(): void {
   } else {
     // After submission, ENTER returns to mode-select for a fresh game.
     if (consumeJust("enter") || consumeJust(" ") || consumeJust("escape")) {
+      clearCompletedGameMessage();
       scoreEntry = null;
       resetCurrentLiveScore();
       enterModeSelect();
@@ -1820,7 +1829,7 @@ function beginScoreEntry(): void {
   // Bring the menu music back for the score-entry screen.
   resumeThemeMusic();
   state = "score-entry";
-  queueHeaderFeedback("Every kitten is home.", 3000);
+  queueHeaderFeedback(COMPLETED_GAME_MESSAGE, 3000);
   syncGameplayHelpVisibility();
 }
 
@@ -2246,7 +2255,7 @@ function renderScoreEntry(): void {
   ctx.fillText("YOU DID IT!", W / 2, 70);
   ctx.fillStyle = "#ffd0e8";
   ctx.font = "bold 24px system-ui";
-  ctx.fillText("Every kitten is home.", W / 2, 104);
+  ctx.fillText(COMPLETED_GAME_MESSAGE, W / 2, 104);
 
   const finalScore = scoreEntry?.finalScore ?? score;
   ctx.font = "bold 28px system-ui";
