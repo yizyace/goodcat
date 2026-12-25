@@ -1397,6 +1397,12 @@ function updateCharSelect(): void {
     randomUndo.roll(charSelectingPlayer, charSelectIdx);
     charSelectIdx = chooseRandomAvailableHero({ characters: CHARACTERS, currentIndex: charSelectIdx, picked: p1Char ? [p1Char] : [], randomValue: Math.random() }).index;
   }
+  const numberKeys = ["1", "2", "3", "4", "5"];
+  const requestedIndex = numberKeys.findIndex((key) => consumeJust(key));
+  if (requestedIndex !== -1 && !isCharTaken(requestedIndex)) {
+    randomUndo.clear();
+    charSelectIdx = requestedIndex;
+  }
   let dir = 0;
   if (consumeJust("arrowright") || consumeJust("d")) dir = 1;
   else if (consumeJust("arrowleft") || consumeJust("a")) dir = -1;
@@ -2575,7 +2581,7 @@ function renderCharSelect(): void {
   const hint = getSelectionMovementHint(mode === 1 ? "solo" : charSelectingPlayer === 0 ? "coop-first" : "coop-second");
   ctx.fillStyle = "#fff";
   ctx.font = "bold 22px system-ui";
-  ctx.fillText(`${hint.text} (${hint.keys.join(" ")}) · R random`, W / 2, 116);
+  ctx.fillText(`${hint.text} (${hint.keys.join(" ")}) · R random · 1-5 card`, W / 2, 116);
   ctx.font = "16px system-ui";
   ctx.fillText(`Y Hat: ${HATS[charSelectingPlayer === 0 ? p1HatIndex : p2HatIndex].name}`, 670, 190);
   ctx.font = "bold 18px system-ui";
