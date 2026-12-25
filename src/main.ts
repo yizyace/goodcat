@@ -2920,7 +2920,7 @@ function drawNightOverlay(): void {
   for (let i = 0; i < 50; i++) {
     const x = (i * 137) % W;
     const y = (i * 89) % Math.floor(H * 0.5);
-    const a = 0.45 + Math.sin(gameplayNow() / 800 + i) * 0.3;
+    const a = motionPreference === "full" ? 0.45 + Math.sin(gameplayNow() / 800 + i) * 0.3 : 0.45;
     ctx.fillStyle = `rgba(255, 235, 255, ${a})`;
     ctx.beginPath();
     ctx.arc(x, y, 1.4, 0, Math.PI * 2);
@@ -3518,7 +3518,7 @@ function drawKitten(k: Kitten): void {
 
   // Gravity-pulse aura.
   if (k.held) {
-    const t = gameplayNow() / 700;
+    const t = motionPreference === "full" ? gameplayNow() / 700 : 0;
     for (const offset of [0, 0.5]) {
       const phase = (t + offset) % 1;
       const radius = 22 + phase * 30;
@@ -3690,7 +3690,7 @@ function drawGravityBeam(from: Vec, to: Vec): void {
   ctx.translate(from.x, from.y);
   ctx.rotate(angle);
 
-  const t = gameplayNow() / 180;
+  const t = motionPreference === "full" ? gameplayNow() / 180 : 0;
   const freq = 0.085;
   const amp = 9;
   const steps = Math.max(24, Math.floor(dist / 3));
@@ -3716,7 +3716,7 @@ function drawGravityBeam(from: Vec, to: Vec): void {
   ctx.beginPath();
   for (let i = 0; i <= steps; i++) {
     const x = (i / steps) * dist;
-    const y = Math.sin(x * freq - t) * amp;
+    const y = motionPreference === "full" ? Math.sin(x * freq - t) * amp : 0;
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   }
@@ -3726,7 +3726,7 @@ function drawGravityBeam(from: Vec, to: Vec): void {
   ctx.beginPath();
   for (let i = 0; i <= steps; i++) {
     const x = (i / steps) * dist;
-    const y = Math.sin(x * freq - t + Math.PI) * amp;
+    const y = motionPreference === "full" ? Math.sin(x * freq - t + Math.PI) * amp : 0;
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   }
@@ -3738,7 +3738,7 @@ function drawGravityBeam(from: Vec, to: Vec): void {
   let firstCross = (t % Math.PI) / freq;
   if (firstCross < 0) firstCross += spacing;
   for (let x = firstCross; x < dist; x += spacing) {
-    const pulse = 0.7 + Math.sin(t * 3 + x * 0.05) * 0.3;
+    const pulse = motionPreference === "full" ? 0.7 + Math.sin(t * 3 + x * 0.05) * 0.3 : 0.7;
     ctx.fillStyle = `rgba(240, 215, 255, ${pulse})`;
     ctx.beginPath();
     ctx.arc(x, 0, 2.6, 0, Math.PI * 2);
