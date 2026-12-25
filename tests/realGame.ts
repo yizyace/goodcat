@@ -31,7 +31,7 @@ function anything(own: Record<string | symbol, unknown> = {}): any {
  * `unsaved` is what every key without a stored value reads as. It puts an invalid
  * value wherever the game keeps a preference, without the test naming the key.
  */
-export async function boot(initial: Record<string, string> = {}, unsaved: string | null = null) {
+export async function boot(initial: Record<string, string> = {}, unsaved: string | null = null, canvasContext?: object) {
   vi.resetModules();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   let seed = 7;
@@ -73,7 +73,7 @@ export async function boot(initial: Record<string, string> = {}, unsaved: string
     getBoundingClientRect: () => ({ top: 0, bottom: 20, height: 16, width: 100 }), ...own,
   });
   const elements = new Map<string, any>();
-  const canvas = element({ width: 960, height: 640, getContext: () => context });
+  const canvas = element({ width: 960, height: 640, getContext: () => canvasContext ?? context });
   const byId = (id: string) => {
     if (id === "game") return canvas;
     if (!elements.has(id)) elements.set(id, element());
