@@ -103,7 +103,8 @@ function updateResponsiveLayout(): void {
 }
 gameplayHelp.hidden = false;
 function syncGameplayHelpVisibility(): void {
-  const nextHidden = state === "playing" && !pauseController.paused && !gameplayHelpVisible;
+  const gameplayScreen = state === "playing" || state === "intermission";
+  const nextHidden = gameplayScreen && !pauseController.paused && !gameplayHelpVisible;
   if (gameplayHelp.hidden !== nextHidden) {
     gameplayHelp.hidden = nextHidden;
     updateResponsiveLayout();
