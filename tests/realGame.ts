@@ -73,18 +73,7 @@ export async function boot(initial: Record<string, string> = {}, unsaved: string
     getBoundingClientRect: () => ({ top: 0, bottom: 20, height: 16, width: 100 }), ...own,
   });
   const elements = new Map<string, any>();
-  // Keeps what the game writes to the canvas style, through either way of writing it.
-  const canvasStyle: any = anything({
-    cursor: "",
-    setProperty: (name: string, value: string) => { canvasStyle[name] = value; },
-    removeProperty: (name: string) => { canvasStyle[name] = ""; },
-  });
-  const canvasListeners: Record<string, ((event: unknown) => void)[]> = {};
-  const documentListeners: Record<string, ((event: unknown) => void)[]> = {};
-  const canvas = element({
-    width: 960, height: 640, getContext: () => context, style: canvasStyle,
-    addEventListener: (type: string, fn: (event: unknown) => void) => { (canvasListeners[type] ??= []).push(fn); },
-  });
+  const canvas = element({ width: 960, height: 640, getContext: () => context });
   const byId = (id: string) => {
     if (id === "game") return canvas;
     if (!elements.has(id)) elements.set(id, element());
@@ -94,15 +83,13 @@ export async function boot(initial: Record<string, string> = {}, unsaved: string
   vi.stubGlobal("window", {
     localStorage: storage,
     addEventListener: (type: string, fn: (event: unknown) => void) => { (listeners[type] ??= []).push(fn); },
-    setTimeout: (fn: () => void, ms?: number) => setTimeout(fn, ms),
-    clearTimeout: (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
     matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
   });
   vi.stubGlobal("document", {
     getElementById: byId,
     documentElement: element(),
     createElement: () => element(),
-    addEventListener: (type: string, fn: (event: unknown) => void) => { (documentListeners[type] ??= []).push(fn); },
+    addEventListener() {},
   });
   vi.stubGlobal("innerWidth", 1200);
   vi.stubGlobal("innerHeight", 800);
@@ -111,19 +98,8 @@ export async function boot(initial: Record<string, string> = {}, unsaved: string
   vi.stubGlobal("Audio", function () { return anything({ play: () => Promise.resolve() }); });
   vi.stubGlobal("AudioContext", function () { return anything(); });
   let nextFrame: ((time: number) => void) | null = null;
-  let otherFrames: ((time: number) => void)[] = [];
-  /** The game loop, then whatever else asked for this frame. */
-  function runFrame() {
-    const run = nextFrame!;
-    const others = otherFrames;
-    nextFrame = null;
-    otherFrames = [];
-    run(time);
-    others.forEach((fn) => fn(time));
-  }
   vi.stubGlobal("requestAnimationFrame", (fn: (time: number) => void) => {
     if (fn.name === "frame") nextFrame = fn;
-    else otherFrames.push(fn);
     return 1;
   });
   await import("../src/main");
@@ -132,8 +108,9 @@ export async function boot(initial: Record<string, string> = {}, unsaved: string
     drawn = [];
     points = [];
     vi.advanceTimersByTime(16);
-    time += 16;
-    runFrame();
+    const run = nextFrame!;
+    nextFrame = null;
+    run((time += 16));
   }
   const event = (key: string) => ({ key, repeat: false, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, target: null, preventDefault() {} });
   const down = (key: string) => listeners.keydown.forEach((fn) => fn(event(key)));
@@ -145,26 +122,6 @@ export async function boot(initial: Record<string, string> = {}, unsaved: string
     up(key);
   }
   tick();
-
-  /** Lets time pass in frames, with the clock and the timers kept together. */
-  function wait(ms: number) {
-    for (let left = ms; left > 0; left -= 16) {
-      const step = Math.min(16, left);
-      time += step;
-      vi.advanceTimersByTime(step);
-      runFrame();
-    }
-  }
-  let mouseX = 100;
-  /** One mouse movement over the canvas, as a browser sends it: it bubbles to the page. */
-  function moveMouse() {
-    mouseX += 7;
-    for (const type of ["pointermove", "mousemove"]) {
-      const moved = { type, pointerType: "mouse", target: canvas, clientX: mouseX, clientY: 10, movementX: 7, movementY: 0, preventDefault() {} };
-      for (const on of [canvasListeners, documentListeners, listeners]) on[type]?.forEach((fn) => fn(moved));
-    }
-  }
-  const blur = () => { listeners.blur?.forEach((fn) => fn({})); tick(); };
 
   const header = (): string => String(byId("score").textContent);
   const shows = (text: string) => drawn.some((d) => d.includes(text));
@@ -229,9 +186,7 @@ export async function boot(initial: Record<string, string> = {}, unsaved: string
   }
 
   return {
-    press, tick, initials, wait, moveMouse, blur,
-    /** The pointer style of the game canvas. */
-    cursor: (): string => String(canvasStyle.cursor),
+    press, tick, initials,
     /** Everything in storage, as a reload would find it. */
     stored: (): Record<string, string> => Object.fromEntries(data), header, shows, earnPoints, finishRun, onScoreScreen,
     board: () => data.get(SCOREBOARD_KEY),

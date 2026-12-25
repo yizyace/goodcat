@@ -3,7 +3,7 @@
 // The quiet period is "about two seconds", so the pointer is checked well before
 // and shortly after it rather than at the exact millisecond.
 import { afterEach, describe, expect, it } from "vitest";
-import { boot, restoreGame, type Game } from "./realGame";
+import { boot, restoreGame, type Game } from "./pointerVisibilityHarness";
 
 afterEach(restoreGame);
 
