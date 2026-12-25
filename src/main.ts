@@ -612,6 +612,7 @@ const GAME_KEYS = new Set([
 ]);
 const volumeKeys = new Set(["j", "k", "u", "i"]);
 window.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && /^[a-z]$/i.test(e.key)) return;
   // Every keydown, including repeated held-key events and shortcuts handled
   // below, counts as activity during active play.
   if (state === "playing" && !pauseController.paused && pauseController.countdown === null) pauseController.recordActivity();
