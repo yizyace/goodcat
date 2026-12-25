@@ -45,6 +45,14 @@ export function createPauseController({ onChange, onBlur, onCountdown, onRestart
         if (!event.repeat && !held.has(key)) { held.add(key); confirmingRestart = true; }
         return;
       }
+      if (key === "escape" && paused && digit === null) {
+        event.preventDefault();
+        if (!event.repeat && !held.has(key)) {
+          held.add(key);
+          confirmingReturnToTitle = true;
+        }
+        return;
+      }
       if (key === "t" && paused && digit === null) {
         event.preventDefault();
         if (!event.repeat && !held.has(key)) { held.add(key); confirmingReturnToTitle = true; }

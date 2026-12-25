@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const TITLE = "Super Kitties — Kitty Rescue!  [existing]";
 const PAUSED = `Paused — ${TITLE}`;
 const OVERLAY = "P: resume   C: countdown   R: restart   T: title";
+const TITLE_PROMPT = "Return to title? Enter: yes   Escape: cancel";
+const RESTART_PROMPT = "Restart? Enter: yes   Escape: cancel";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -75,21 +77,31 @@ async function boot() {
   function emit(type: string, event: unknown = {}) {
     (listeners[type] ?? []).forEach((fn) => fn(event));
   }
+  const keyEvent = (key: string, repeat = false) =>
+    ({ key, repeat, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, target: null, preventDefault() {} });
+  function down(key: string, repeat = false) {
+    emit("keydown", keyEvent(key, repeat));
+    play(20);
+  }
+  function up(key: string) {
+    emit("keyup", keyEvent(key));
+    play(20);
+  }
   function press(key: string) {
-    const event = { key, repeat: false, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, target: null, preventDefault() {} };
-    emit("keydown", event);
-    play(20);
-    emit("keyup", event);
-    play(20);
+    down(key);
+    up(key);
   }
   play(20);
   return {
-    play, press,
+    play, press, down, up,
     blur: () => { emit("blur"); play(20); },
     focus: () => { emit("focus"); play(20); },
     get title() { return doc.title; },
     get pausedOnScreen() { return drawn.includes(OVERLAY); },
     get drawn() { return drawn; },
+    get titleScreen() { return drawn.includes("How many players?"); },
+    get confirmingTitle() { return drawn.includes(TITLE_PROMPT); },
+    get confirmingRestart() { return drawn.includes(RESTART_PROMPT); },
   };
 }
 
@@ -213,5 +225,134 @@ describe("tab title outside gameplay", () => {
       game.blur();
       expect(game.title).toBe(TITLE);
     }
+  });
+});
+
+describe.each(MODES)("Escape and the pause screen (%s)", (_mode, start) => {
+  async function paused() {
+    const game = await playing(start);
+    game.press("p");
+    expect(game.pausedOnScreen).toBe(true);
+    return game;
+  }
+
+  function expectPauseScreen(game: Awaited<ReturnType<typeof boot>>) {
+    expect(game.pausedOnScreen).toBe(true);
+    expect(game.confirmingTitle).toBe(false);
+    expect(game.confirmingRestart).toBe(false);
+    expect(game.titleScreen).toBe(false);
+    expect(game.title).toBe(PAUSED);
+  }
+
+  function expectTitleScreen(game: Awaited<ReturnType<typeof boot>>) {
+    expect(game.titleScreen).toBe(true);
+    expect(game.pausedOnScreen).toBe(false);
+    expect(game.confirmingTitle).toBe(false);
+    expect(game.title).toBe(TITLE);
+  }
+
+  it("Escape opens the return-to-title confirmation and stays paused", async () => {
+    const game = await paused();
+    game.press("Escape");
+    expect(game.confirmingTitle).toBe(true);
+    expect(game.titleScreen).toBe(false);
+    expect(game.title).toBe(PAUSED);
+    game.play(5_000);
+    expect(game.confirmingTitle).toBe(true);
+  });
+
+  it("Enter from the Escape-opened confirmation returns to the title screen", async () => {
+    const game = await paused();
+    game.press("Escape");
+    game.press("Enter");
+    expectTitleScreen(game);
+    game.press("p");
+    expectTitleScreen(game);
+  });
+
+  it("a second Escape cancels back to the paused game", async () => {
+    const game = await paused();
+    game.press("Escape");
+    game.press("Escape");
+    expectPauseScreen(game);
+    game.play(5_000);
+    expectPauseScreen(game);
+    game.press("p");
+    expect(game.pausedOnScreen).toBe(false);
+    expect(game.titleScreen).toBe(false);
+    expect(game.title).toBe(TITLE);
+  });
+
+  it("a held Escape opens the confirmation once and does not close it", async () => {
+    const game = await paused();
+    game.down("Escape");
+    expect(game.confirmingTitle).toBe(true);
+    for (let i = 0; i < 5; i++) {
+      game.down("Escape", true);
+      expect(game.confirmingTitle).toBe(true);
+    }
+    game.up("Escape");
+    expect(game.confirmingTitle).toBe(true);
+    game.press("Escape");
+    expectPauseScreen(game);
+  });
+
+  it("an Escape held after cancelling does not reopen the confirmation", async () => {
+    const game = await paused();
+    game.press("Escape");
+    game.down("Escape");
+    expectPauseScreen(game);
+    for (let i = 0; i < 5; i++) {
+      game.down("Escape", true);
+      expectPauseScreen(game);
+    }
+    game.up("Escape");
+    game.press("Escape");
+    expect(game.confirmingTitle).toBe(true);
+  });
+
+  it("T still opens the confirmation and Enter returns to title", async () => {
+    const game = await paused();
+    game.press("t");
+    expect(game.confirmingTitle).toBe(true);
+    game.press("Enter");
+    expectTitleScreen(game);
+  });
+
+  it("R still opens the restart confirmation and Escape only cancels it", async () => {
+    const game = await paused();
+    game.press("r");
+    expect(game.confirmingRestart).toBe(true);
+    game.down("Escape");
+    expectPauseScreen(game);
+    game.down("Escape", true);
+    expectPauseScreen(game);
+    game.up("Escape");
+    expectPauseScreen(game);
+  });
+
+  it("Escape does nothing during the 3-2-1 countdown", async () => {
+    const game = await paused();
+    game.press("c");
+    for (const digit of ["3", "2", "1"]) {
+      expect(game.drawn).toContain(digit);
+      game.press("Escape");
+      expect(game.drawn).toContain(digit);
+      expect(game.confirmingTitle).toBe(false);
+      expect(game.titleScreen).toBe(false);
+      expect(game.title).toBe(PAUSED);
+      game.play(digit === "1" ? 700 : 960);
+    }
+    game.play(500);
+    expect(game.pausedOnScreen).toBe(false);
+    expect(game.titleScreen).toBe(false);
+    expect(game.title).toBe(TITLE);
+  });
+
+  it("Escape during active play returns to the title immediately", async () => {
+    const game = await playing(start);
+    expect(game.titleScreen).toBe(false);
+    game.down("Escape");
+    expectTitleScreen(game);
   });
 });
