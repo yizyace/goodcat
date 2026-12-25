@@ -751,6 +751,7 @@ window.addEventListener("keydown", (e) => {
     if (GAME_KEYS.has(k)) e.preventDefault();
     return;
   }
+  if (state === "intermission" && k === "escape") pauseController.reset();
   if (pauseController.confirmingRestart || pauseController.confirmingReturnToTitle || (pauseController.paused && (k === "r" || k === "t" || k === "escape"))) { pauseController.handleKeyDown(e); return; }
   if (state === "playing") {
     pauseController.handleKeyDown(e);
@@ -765,7 +766,7 @@ window.addEventListener("keyup", (e) => { keys.delete(e.key.toLowerCase()); volu
 window.addEventListener("blur", () => {
   pauseView.clear();
   volumeKeysHeld.clear();
-  if (state !== "playing") return;
+  if (state !== "playing" && state !== "intermission") return;
   pauseController.handleBlur();
 });
 
@@ -1319,6 +1320,7 @@ function updateIntermission(): void {
   if (consumeJust("escape")) {
     if (intermissionTimer !== null) clearTimeout(intermissionTimer);
     intermissionTimer = null;
+    pauseController.reset();
     stopBeamSound();
     resetCurrentLiveScore();
     resumeThemeMusic();
