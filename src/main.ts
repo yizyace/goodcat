@@ -599,6 +599,9 @@ const GAME_KEYS = new Set([
 ]);
 const volumeKeys = new Set(["j", "k", "u", "i"]);
 window.addEventListener("keydown", (e) => {
+  // Every keydown, including repeated held-key events and shortcuts handled
+  // below, counts as activity during active play.
+  if (state === "playing" && !pauseController.paused && pauseController.countdown === null) pauseController.recordActivity();
   const target = e.target;
   const editing = state === "score-entry" || (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
   if (pickerGuideOpen) {
@@ -740,7 +743,9 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (pauseController.confirmingRestart || pauseController.confirmingReturnToTitle || (pauseController.paused && (k === "r" || k === "t" || k === "escape"))) { pauseController.handleKeyDown(e); return; }
-  if (state === "playing") pauseController.handleKeyDown(e);
+  if (state === "playing") {
+    pauseController.handleKeyDown(e);
+  }
   if (pauseController.countdown !== null) { keys.delete(k); justPressed.delete(k); return; }
   if (!keys.has(k)) justPressed.add(k);
   keys.add(k);
@@ -4177,6 +4182,7 @@ function frame(timestamp: number): void {
   const deltaMs = previousFrameAt === null ? 0 : Math.max(0, timestamp - previousFrameAt);
   previousFrameAt = timestamp;
   if (pauseController.countdown !== null) pauseController.advanceCountdown(deltaMs);
+  else pauseController.advanceInactivity(deltaMs, state === "playing");
   update();
   render();
   requestAnimationFrame(frame);
