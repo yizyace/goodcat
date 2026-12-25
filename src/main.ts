@@ -2964,7 +2964,7 @@ function drawBoss(b: Boss): void {
   const flashing = !lowFlash.enabled && invuln && Math.floor(now / 90) % 2 === 0;
   if (clipping) ctx.globalAlpha = lowFlash.enabled ? 0.62 : 0.55 + Math.sin(now / 90) * 0.1;
   if (highContrast.enabled) {
-    if (b.kind === "burglar") drawContrastContours({ kind: "rounded", x: -15, y: -23, width: 30, height: 34, radius: 12 });
+    if (b.kind === "burglar") drawContrastContours({ kind: "rounded", x: -17, y: -25, width: 39, height: 42, radius: 12 });
     else drawContrastContours({ kind: "rounded", x: -31, y: -18, width: 62, height: 39, radius: 10 });
   }
   if (b.kind === "burglar") drawBurglarSprite(flashing);
