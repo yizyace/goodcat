@@ -14,6 +14,7 @@ export function createPauseController({ onChange, onBlur, onCountdown, onRestart
   let digit: number | null = null;
   let confirmingRestart = false;
   let confirmingReturnToTitle = false;
+  let inactivityElapsed = 0;
   const held = new Set<string>();
   const setDigit = (next: number | null) => { digit = next; onCountdown?.(next); };
   const cancel = () => { if (digit !== null) setDigit(null); elapsed = 0; };
@@ -24,6 +25,16 @@ export function createPauseController({ onChange, onBlur, onCountdown, onRestart
     get confirmingRestart() { return confirmingRestart; },
     get confirmingReturnToTitle() { return confirmingReturnToTitle; },
     setPaused(next: boolean) { paused = next; onChange(next); },
+    advanceInactivity(deltaMs: number, active: boolean): boolean {
+      if (!active || paused || digit !== null) { inactivityElapsed = 0; return false; }
+      inactivityElapsed += Math.max(0, deltaMs);
+      if (inactivityElapsed < 120_000) return false;
+      inactivityElapsed = 0;
+      paused = true;
+      onChange(true);
+      return true;
+    },
+    recordActivity() { inactivityElapsed = 0; },
     handleKeyDown(event: PauseKeyEvent) {
       const key = event.key.toLowerCase();
       if (confirmingReturnToTitle) {
@@ -90,6 +101,6 @@ export function createPauseController({ onChange, onBlur, onCountdown, onRestart
       if (next !== digit) setDigit(next);
       return digit;
     },
-    reset() { cancel(); paused = false; confirmingRestart = false; confirmingReturnToTitle = false; held.clear(); pHeld = false; cHeld = false; onChange(false); },
+    reset() { cancel(); inactivityElapsed = 0; paused = false; confirmingRestart = false; confirmingReturnToTitle = false; held.clear(); pHeld = false; cHeld = false; onChange(false); },
   };
 }

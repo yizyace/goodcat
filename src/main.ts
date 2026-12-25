@@ -713,7 +713,10 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (pauseController.confirmingRestart || pauseController.confirmingReturnToTitle || (pauseController.paused && (k === "r" || k === "t" || k === "escape"))) { pauseController.handleKeyDown(e); return; }
-  if (state === "playing") pauseController.handleKeyDown(e);
+  if (state === "playing") {
+    if (!pauseController.paused && pauseController.countdown === null) pauseController.recordActivity();
+    pauseController.handleKeyDown(e);
+  }
   if (pauseController.countdown !== null) { keys.delete(k); justPressed.delete(k); return; }
   if (!keys.has(k)) justPressed.add(k);
   keys.add(k);
@@ -4145,6 +4148,7 @@ function frame(timestamp: number): void {
   const deltaMs = previousFrameAt === null ? 0 : Math.max(0, timestamp - previousFrameAt);
   previousFrameAt = timestamp;
   if (pauseController.countdown !== null) pauseController.advanceCountdown(deltaMs);
+  else pauseController.advanceInactivity(deltaMs, state === "playing");
   update();
   render();
   requestAnimationFrame(frame);
