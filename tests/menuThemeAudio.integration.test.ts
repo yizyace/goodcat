@@ -129,7 +129,7 @@ async function boot({ muted, holdImport }: { muted: boolean; holdImport?: Promis
 type Game = Awaited<ReturnType<typeof boot>>;
 
 /** Title and picker keys, including every title setting shortcut and the guide. */
-const MENU_KEYS = ["ArrowRight", "ArrowLeft", "2", "1", "v", "f", "j", "k", "u", "i", "h", "h", "z"];
+const MENU_KEYS = ["ArrowRight", "ArrowLeft", "2", "1", "v", "f", "j", "u", "h", "h", "z"];
 const START: [string, string[]][] = [
   ["solo", ["1", "Enter", "Enter"]],
   ["co-op", ["2", "Enter", "Enter", "Enter"]],
