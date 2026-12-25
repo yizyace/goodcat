@@ -4184,15 +4184,18 @@ function drawBuddyBlitzball(h: Hero): void {
 // --- Loop ----------------------------------------------------------------
 
 let previousFrameAt: number | null = null;
+let previousFrameWasActivePlay = false;
 let lastCueGameplayNow = gameplayNow();
 function frame(timestamp: number): void {
   syncCanvasCursor();
   const deltaMs = previousFrameAt === null ? 0 : Math.max(0, timestamp - previousFrameAt);
   previousFrameAt = timestamp;
-  if (state === "playing" && !pauseController.paused && pauseController.countdown === null) activeLevelPlayMs += deltaMs;
   if (pauseController.countdown !== null) pauseController.advanceCountdown(deltaMs);
   else pauseController.advanceInactivity(deltaMs, state === "playing");
   update();
+  const activePlay = state === "playing" && !pauseController.paused && pauseController.countdown === null;
+  if (activePlay && previousFrameWasActivePlay) activeLevelPlayMs += deltaMs;
+  previousFrameWasActivePlay = activePlay;
   render();
   requestAnimationFrame(frame);
 }
