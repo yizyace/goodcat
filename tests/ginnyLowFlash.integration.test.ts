@@ -1,7 +1,7 @@
 // Boots the real game, picks up a real power-up as Ginny and records what the
 // game paints on the canvas for every claw slash, frame by frame.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { boot, HERO_KEY, restoreGame } from "./realGame";
+import { boot, HERO_KEY, restoreGame } from "./ginnyLowFlash.realGame";
 
 afterEach(restoreGame);
 
