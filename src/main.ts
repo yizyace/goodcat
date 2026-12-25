@@ -2846,7 +2846,7 @@ function renderPlaying(): void {
   ctx.font = "bold 18px system-ui";
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
-  ctx.fillText(`Level ${level}${isNight ? " 🌙" : " ☀️"}`, W / 2, 8);
+  ctx.fillText(`Level ${level} of ${MAX_LEVELS}${isNight ? " 🌙" : " ☀️"}`, W / 2, 8);
 }
 
 const CUE_DIRECTION_LABELS: Record<CueDirection, string> = {

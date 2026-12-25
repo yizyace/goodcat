@@ -36,7 +36,7 @@ function expectTitle(game: Game) {
 }
 
 function expectFirstLevel(game: Game) {
-  expect(game.shows("Level 1 ☀️")).toBe(true);
+  expect(game.shows("Level 1 of 7 ☀️")).toBe(true);
   expect(game.shows("Level 2")).toBe(false);
   expect(game.shows(CLEARED)).toBe(false);
   expect(game.onTitle()).toBe(false);
@@ -106,7 +106,7 @@ describe("the level 1 intermission without Escape", () => {
     eachFrame(game, 150, () => expect(game.shows(CLEARED)).toBe(true));
     eachFrame(game, 10, () => {});
     expect(game.shows(CLEARED)).toBe(false);
-    expect(game.shows("Level 2 🌙")).toBe(true);
+    expect(game.shows("Level 2 of 7 🌙")).toBe(true);
     expect(game.onTitle()).toBe(false);
   }, 60_000);
 });
