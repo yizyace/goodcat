@@ -761,12 +761,24 @@ window.addEventListener("keydown", (e) => {
   }
   if (state === "character-select" && k === "x" && !editing && !e.ctrlKey && !e.metaKey && !e.altKey && charSelectingPlayer < mode) {
     const player = (charSelectingPlayer + 1) as DressUpPlayer;
-    const index = nextCapeColourIndex(player === 1 ? p1CapeIndex : p2CapeIndex);
+    const currentIndex = player === 1 ? p1CapeIndex : p2CapeIndex;
+    const index = e.shiftKey
+      ? (currentIndex + CAPE_COLOURS.length) % (CAPE_COLOURS.length + 1)
+      : nextCapeColourIndex(currentIndex);
     if (player === 1) p1CapeIndex = index; else p2CapeIndex = index;
     writeCapeColourIndex(safeCapeStorage(), player, index);
     e.preventDefault(); return;
   }
   if (k === "y" && (e.ctrlKey || e.metaKey || e.altKey || editing || state !== "character-select")) return;
+  if (state === "character-select" && k === "y" && e.shiftKey) {
+    e.preventDefault();
+    if (charSelectingPlayer < mode) {
+      if (!keys.has("y")) justPressed.add("y");
+      keys.add("y");
+      shiftedHatSelection = true;
+    }
+    return;
+  }
   if (pauseController.paused && !pauseController.confirmingRestart && !pauseController.confirmingReturnToTitle && k !== "p" && k !== "c" && k !== "r" && k !== "t" && k !== "escape") {
     keys.delete(k);
     justPressed.delete(k);
@@ -784,6 +796,7 @@ window.addEventListener("keydown", (e) => {
   if (GAME_KEYS.has(k)) e.preventDefault();
 });
 const volumeKeysHeld = new Set<string>();
+let shiftedHatSelection = false;
 window.addEventListener("keyup", (e) => { keys.delete(e.key.toLowerCase()); volumeKeysHeld.delete(e.key.toLowerCase()); pauseView.handleKeyUp(e); pauseController.handleKeyUp(e); });
 window.addEventListener("blur", () => {
   pauseView.clear();
@@ -1440,12 +1453,13 @@ function updateCharSelect(): void {
   if (consumeJust("y")) {
     const player = charSelectingPlayer === 0 ? 1 : 2;
     if (player === 1) {
-      p1HatIndex = nextHatIndex(p1HatIndex);
+      p1HatIndex = shiftedHatSelection ? (p1HatIndex + HATS.length - 1) % HATS.length : nextHatIndex(p1HatIndex);
       writeHatIndex(1, p1HatIndex, safeHeroStorage() ?? undefined);
     } else {
-      p2HatIndex = nextHatIndex(p2HatIndex);
+      p2HatIndex = shiftedHatSelection ? (p2HatIndex + HATS.length - 1) % HATS.length : nextHatIndex(p2HatIndex);
       writeHatIndex(2, p2HatIndex, safeHeroStorage() ?? undefined);
     }
+    shiftedHatSelection = false;
   }
   if (consumeJust("escape")) {
     const restoredIndex = randomUndo.undo(charSelectingPlayer);
