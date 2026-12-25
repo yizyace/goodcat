@@ -1833,7 +1833,8 @@ function submitScore(): void {
   if (!scoreEntry || scoreEntry.submitted) return;
   const sb = loadScoreboard();
   const list = mode === 1 ? sb.p1 : sb.p2;
-  const date = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   list.push({
     name: scoreEntry.letters.join(""),
     score: scoreEntry.finalScore,
