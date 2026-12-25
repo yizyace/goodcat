@@ -313,6 +313,34 @@ describe("the break reminder in the real game", () => {
     expect(game.title()).toBe(NORMAL);
   });
 
+  it("restores the normal header when leaving a level during the reminder", async () => {
+    const game = await boot();
+    game.start();
+    expectDue(game, INTERVAL);
+    game.press("p"); game.press("t"); game.press("Enter");
+    expect(game.onTitle()).toBe(true);
+    expect(game.title()).toBe(NORMAL);
+    game.wait(INTERVAL + SHOWN_FOR, LONG_FRAME);
+    expect(game.onTitle()).toBe(true);
+    expect(game.title()).toBe(NORMAL);
+    expect(game.appeared).toHaveLength(1);
+  });
+
+  it("holds queued header messages until the reminder has finished", async () => {
+    const game = await boot();
+    game.start();
+    expectDue(game, INTERVAL);
+    game.press("p");
+    game.press("n");
+    expect(game.title()).toBe(REMINDER);
+
+    game.press("p");
+    game.playUntil(INTERVAL + SHOWN_FOR + MARGIN);
+    expect(game.title()).toBe("Picture saved to this device");
+    game.wait(3_100);
+    expect(game.title()).toBe(NORMAL);
+  });
+
   it("adds up play across games on the same page, by way of the title and by restarting", async () => {
     const game = await boot();
     game.start();

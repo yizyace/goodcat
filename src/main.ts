@@ -346,6 +346,7 @@ let headerFeedbackUntil = 0;
 let activeLevelPlayMs = 0;
 const PAW_STRETCH_INTERVAL_MS = 30 * 60 * 1000;
 const PAW_STRETCH_DURATION_MS = 5 * 1000;
+let lastHeaderRenderAt: number | null = null;
 type HeaderMessage = { text: string; duration: number; look: { ink?: string; size?: string } };
 let shownHeaderMessage: HeaderMessage | null = null;
 let queuedHeaderFeedback: HeaderMessage[] = [];
@@ -2146,8 +2147,16 @@ function emitBossCaughtBurst(x: number, y: number): void {
 function render(): void {
   if (state !== "playing" && state !== "intermission") clearLastKittenAnnouncement();
   const now = performance.now();
-  if (now >= headerFeedbackUntil) shownHeaderMessage = null;
-  if (now >= headerFeedbackUntil && queuedHeaderFeedback.length > 0) {
+  const pawStretchDueAt = Math.floor(activeLevelPlayMs / PAW_STRETCH_INTERVAL_MS) * PAW_STRETCH_INTERVAL_MS;
+  const pawStretchVisible = state === "playing" && pawStretchDueAt >= PAW_STRETCH_INTERVAL_MS &&
+    activeLevelPlayMs < pawStretchDueAt + PAW_STRETCH_DURATION_MS;
+  const previousRenderAt = lastHeaderRenderAt;
+  lastHeaderRenderAt = now;
+  if (pawStretchVisible && previousRenderAt !== null && headerFeedback && previousRenderAt < headerFeedbackUntil) {
+    headerFeedbackUntil += Math.max(0, now - previousRenderAt);
+  }
+  if (!pawStretchVisible && now >= headerFeedbackUntil) shownHeaderMessage = null;
+  if (!pawStretchVisible && now >= headerFeedbackUntil && queuedHeaderFeedback.length > 0) {
     const next = queuedHeaderFeedback.shift()!;
     headerFeedback = next.text;
     headerFeedbackUntil = now + next.duration;
@@ -2162,9 +2171,6 @@ function render(): void {
     if (kittenCountsEl.textContent !== label) { kittenCountsEl.textContent = label; updateResponsiveLayout(); }
   }
   const titleEl = document.getElementById("title");
-  const pawStretchDueAt = Math.floor(activeLevelPlayMs / PAW_STRETCH_INTERVAL_MS) * PAW_STRETCH_INTERVAL_MS;
-  const pawStretchVisible = pawStretchDueAt >= PAW_STRETCH_INTERVAL_MS &&
-    activeLevelPlayMs < pawStretchDueAt + PAW_STRETCH_DURATION_MS;
   const titleText = pawStretchVisible ? "Time for a paw stretch?" : now < headerFeedbackUntil ? headerFeedback : "Super Kitties 🦸‍♀️";
   if (titleEl && titleEl.textContent !== titleText) titleEl.textContent = titleText;
   if (titleEl) {
