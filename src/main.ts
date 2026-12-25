@@ -392,6 +392,7 @@ let p2HatIndex = 0;
 const players: Hero[] = [];
 let pawPrintState: PawPrintState = createPawPrintState();
 const kittens: Kitten[] = [];
+let lastRescuedKittenName: string | null = null;
 let lastKittenCue = createLastKittenCueState();
 let lastAnnouncedCueDirection: CueDirection | null = null;
 let pendingCueDirection: CueDirection | null = null;
@@ -988,6 +989,7 @@ function moveWithCollision(
 }
 
 function startGame(restartPaused = false): void {
+  lastRescuedKittenName = null;
   pauseView.clear();
   if (!restartPaused && awardTwoHeroSticker(mode)) queueHeaderFeedback(TWO_HERO_STICKER_MESSAGE, TWO_HERO_STICKER_DURATION_MS, { ink: TWO_HERO_STICKER_INK });
   for (const hero of players) stopLoopAudio(hero.powerLoop);
@@ -1099,8 +1101,14 @@ function awardPoints(amount: number, atX: number, atY: number): void {
   });
 }
 
+function kittenDisplayName(kitten: Kitten): string {
+  const index = kittens.indexOf(kitten);
+  return KITTEN_NAMES[index] ?? KITTEN_NAMES[index % KITTEN_NAMES.length];
+}
+
 function catchKitten(k: Kitten): void {
   if (k.saved) return;
+  lastRescuedKittenName = kittenDisplayName(k);
   k.saved = true;
   addLifetimeRescues(1, safeLifetimeRescueStorage());
   const now = gameplayNow();
@@ -1155,6 +1163,7 @@ function activatePower(p: Hero): void {
     if (rescued.length) addLifetimeRescues(rescued.length, safeLifetimeRescueStorage());
     for (const k of rescued) {
       const kitten = k as Kitten;
+      lastRescuedKittenName = kittenDisplayName(kitten);
       showFirstKittenSticker();
       awardPoints(pointsForKitten(kitten, now), kitten.x, kitten.y);
       rescueChime();
@@ -1830,6 +1839,7 @@ function applyLevelMode(): void {
 
 function advanceLevel(): void {
   level++;
+  lastRescuedKittenName = null;
   applyLevelMode();
   spawnKittens();
   // Day = Mr. Puppypaws, Night = the Cat Burglar.
@@ -2091,7 +2101,8 @@ function render(): void {
   if (kittenCountsEl.hidden === showCounts) { kittenCountsEl.hidden = !showCounts; updateResponsiveLayout(); }
   if (showCounts) {
     const counts = countKittens(kittens);
-    const label = `Rescued: ${counts.rescued} · Remaining: ${counts.remaining}`;
+    const prefix = `Rescued: ${counts.rescued} · Remaining: ${counts.remaining}`;
+    const label = lastRescuedKittenName ? `${prefix} · ${lastRescuedKittenName} is home!` : prefix;
     if (kittenCountsEl.textContent !== label) { kittenCountsEl.textContent = label; updateResponsiveLayout(); }
   }
   const titleEl = document.getElementById("title");
