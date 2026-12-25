@@ -24,6 +24,7 @@ const NIGHT_CUE = "Now catch the Cat Burglar!";
 const STICKER = "New sticker: Rescue Star";
 const TITLE = "Super Kitties 🦸‍♀️";
 const LAST_KITTEN_POINTS = 3920;
+const LIFETIME_RESCUES_KEY = "goodcat.homeSafe";
 
 /** Accepts any property access or call, for canvas, audio and DOM stubs. */
 function anything(own: Record<string | symbol, unknown> = {}): any {
@@ -40,7 +41,7 @@ function anything(own: Record<string | symbol, unknown> = {}): any {
   });
 }
 
-async function boot() {
+async function boot(lifetimeRescues = 0, stickerEarned = false) {
   vi.resetModules();
   // The intermission ends on a timeout; keep it in step with the frame clock.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -93,7 +94,10 @@ async function boot() {
   };
   const listeners: Record<string, Listener[]> = {};
   const add = (type: string, fn: Listener) => { (listeners[type] ??= []).push(fn); };
-  const data = new Map<string, string>();
+  const data = new Map<string, string>([
+    [LIFETIME_RESCUES_KEY, String(lifetimeRescues)],
+    ...(stickerEarned ? [["goodcat.sticker.01", "yes"] as [string, string]] : []),
+  ]);
   const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { data.set(k, v); } };
   vi.stubGlobal("localStorage", storage);
   vi.stubGlobal("window", {
@@ -287,6 +291,29 @@ describe("boss reminder after the last kitten, in the real game", () => {
     expect(end.text).toBe(TITLE);
     expect(end.at - next.at).toBeGreaterThanOrEqual(CUE_MS);
     expect(end.at - next.at).toBeLessThanOrEqual(CUE_MS + STEP);
+  });
+
+  it("puts the cue ahead of the lifetime milestone queued by that same final rescue", async () => {
+    const game = await boot(98, true);
+    game.rescueOne();
+    game.play(5000);
+    expect(game.title).toBe(TITLE);
+    game.leaveOne();
+    const finalRescue = game.time;
+    game.rescueOne();
+    game.play(10_000);
+
+    const cue = reminders(game).find((write) => write.at >= finalRescue)!;
+    const milestone = game.header.find((write) => write.text === "100 kittens are home!")!;
+    expect(cue).toBeDefined();
+    expect(milestone).toBeDefined();
+    expect(cue.at).toBeLessThan(milestone.at);
+    expect(cue.at - finalRescue).toBeLessThanOrEqual(STEP);
+    expect(reminders(game).filter((write) => write.at >= finalRescue)).toEqual([cue]);
+    const cueEnd = after(game, cue)!;
+    expect(cueEnd.text).toBe("100 kittens are home!");
+    expect(cueEnd.at - cue.at).toBeGreaterThanOrEqual(CUE_MS);
+    expect(cueEnd.at - cue.at).toBeLessThanOrEqual(CUE_MS + STEP);
   });
 
   it("shows no cue in either level when the boss is caught first", async () => {

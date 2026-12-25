@@ -1217,7 +1217,11 @@ function catchKitten(k: Kitten): void {
 function queueBossReminderAfterFinalRescue(): void {
   if (bossReminderQueued || !boss || boss.caught || !kittens.every((kitten) => kitten.saved)) return;
   bossReminderQueued = true;
-  queueHeaderFeedback(`Now catch ${boss.kind === "puppy" ? "Mr. Puppypaws" : "the Cat Burglar"}!`, 3000);
+  queuedHeaderFeedback.unshift({
+    text: `Now catch ${boss.kind === "puppy" ? "Mr. Puppypaws" : "the Cat Burglar"}!`,
+    duration: 3000,
+    look: {},
+  });
 }
 
 function showFirstKittenSticker(): void {
