@@ -359,6 +359,13 @@ function clearCompletedGameMessage(): void {
   headerFeedback = "";
   headerFeedbackUntil = 0;
 }
+function clearBossReminderFeedback(): void {
+  queuedHeaderFeedback = queuedHeaderFeedback.filter((message) => !message.text.startsWith("Now catch "));
+  if (!shownHeaderMessage?.text.startsWith("Now catch ")) return;
+  shownHeaderMessage = null;
+  headerFeedback = "";
+  headerFeedbackUntil = 0;
+}
 /** Pictures and stickers wait for their turn. */
 function queueHeaderFeedback(text: string, duration: number, look: HeaderMessage["look"] = {}): void {
   if (text === "Picture saved to this device" &&
@@ -1068,6 +1075,7 @@ function moveWithCollision(
 }
 
 function startGame(restartPaused = false): void {
+  clearBossReminderFeedback();
   cancelPendingScoreEntry();
   lastRescuedKittenName = null;
   pauseView.clear();
@@ -1440,6 +1448,7 @@ function safeTitleTipStorage(): Pick<Storage, "getItem" | "setItem"> | null {
 }
 
 function enterModeSelect(): void {
+  clearBossReminderFeedback();
   currentTitleTip = getTitleTip(safeTitleTipStorage());
   titleVisibleAt = performance.now();
   state = "mode-select";
@@ -2158,6 +2167,7 @@ function tryHitBoss(x: number, y: number, sourceRadius: number): boolean {
   boss.hitsTaken++;
   if (boss.hitsTaken >= BOSS_HITS_TO_CATCH) {
     boss.caught = true;
+    clearBossReminderFeedback();
     awardPoints(pointsForBoss(boss, now), boss.x, boss.y);
     emitBossCaughtBurst(boss.x, boss.y);
     rescueChime();

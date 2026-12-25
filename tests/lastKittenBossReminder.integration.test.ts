@@ -171,6 +171,7 @@ async function boot() {
 
   return {
     frame, play, header,
+    press,
     get time() { return time; },
     get title() { return headerText; },
     get kittens() { return kittens; },
@@ -324,5 +325,35 @@ describe("boss reminder after the last kitten, in the real game", () => {
 
     finishDay(game);
     expect(game.shows("Level 2 of")).toBe(true);
+  });
+
+  it("drops a queued reminder when restarting or returning to the title", async () => {
+    for (const destination of ["restart", "title"] as const) {
+      const game = await boot();
+      game.rescueOne(); // sticker remains ahead of the reminder
+      game.leaveOne();
+      game.rescueOne();
+      expect(reminders(game)).toEqual([]);
+      game.press("p");
+      game.press(destination === "restart" ? "r" : "t");
+      game.press("enter");
+      game.play(10_000);
+      expect(reminders(game), destination).toEqual([]);
+      if (destination === "restart") expect(game.counts).toBe("Rescued: 0 · Remaining: 6");
+      else expect(game.title).toBe(TITLE);
+    }
+  });
+
+  it("drops the queued reminder when the boss is caught before its turn", async () => {
+    const game = await boot();
+    game.rescueOne(); // leave the sticker active
+    game.leaveOne();
+    game.rescueOne(); // queues reminder behind the sticker
+    expect(reminders(game)).toEqual([]);
+    game.catchBoss();
+    expect(game.title).not.toBe(DAY_CUE);
+    const caughtAt = game.time;
+    game.play(10_000);
+    expect(reminders(game).filter((write) => write.at >= caughtAt)).toEqual([]);
   });
 });
