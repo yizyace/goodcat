@@ -439,6 +439,7 @@ let level = 1;
 let isNight = false;
 let levelBannerUntil = 0;
 let boss: Boss | null = null;
+let bossReminderQueued = false;
 let bossSpeech: BossSpeechState = createBossSpeechState();
 const BOSS_RADIUS = 26;
 const BOSS_BASE_SPEED = 2.4;
@@ -1123,6 +1124,7 @@ function startGame(restartPaused = false): void {
   spawnKittens();
   // Day = Mr. Puppypaws, Night = the Cat Burglar — every level has a boss.
   boss = makeBoss(isNight ? "burglar" : "puppy");
+  bossReminderQueued = false;
   bossSpeech = createBossSpeechState();
   // Theme song is for the menus; gameplay has its own ambient sounds.
   pauseThemeMusic();
@@ -1200,7 +1202,14 @@ function catchKitten(k: Kitten): void {
   awardPoints(pointsForKitten(k, now), k.x, k.y);
   rescueChime();
   emitRescueBurst(k.x, k.y);
+  queueBossReminderAfterFinalRescue();
   checkLevelComplete();
+}
+
+function queueBossReminderAfterFinalRescue(): void {
+  if (bossReminderQueued || !boss || boss.caught || !kittens.every((kitten) => kitten.saved)) return;
+  bossReminderQueued = true;
+  queueHeaderFeedback(`Now catch ${boss.kind === "puppy" ? "Mr. Puppypaws" : "the Cat Burglar"}!`, 3000);
 }
 
 function showFirstKittenSticker(): void {
@@ -1257,7 +1266,10 @@ function activatePower(p: Hero): void {
       rescueChime();
       emitRescueBurst(kitten.x, kitten.y);
     }
-    if (rescued.length) checkLevelComplete();
+    if (rescued.length) {
+      queueBossReminderAfterFinalRescue();
+      checkLevelComplete();
+    }
     return;
   }
   switch (p.character.id) {
@@ -1975,6 +1987,7 @@ function advanceLevel(): void {
   spawnKittens();
   // Day = Mr. Puppypaws, Night = the Cat Burglar.
   boss = makeBoss(isNight ? "burglar" : "puppy");
+  bossReminderQueued = false;
   bossSpeech = createBossSpeechState();
   // Make sure transient gameplay state is fully reset for the new level.
   for (const p of players) endPower(p);
