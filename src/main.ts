@@ -1820,6 +1820,7 @@ function beginScoreEntry(): void {
   // Bring the menu music back for the score-entry screen.
   resumeThemeMusic();
   state = "score-entry";
+  queueHeaderFeedback("Every kitten is home.", 3000);
   syncGameplayHelpVisibility();
 }
 
@@ -2242,12 +2243,15 @@ function renderScoreEntry(): void {
 
   ctx.fillStyle = "#fff";
   ctx.font = "bold 48px system-ui";
-  ctx.fillText("GAME OVER", W / 2, 70);
+  ctx.fillText("YOU DID IT!", W / 2, 70);
+  ctx.fillStyle = "#ffd0e8";
+  ctx.font = "bold 24px system-ui";
+  ctx.fillText("Every kitten is home.", W / 2, 104);
 
   const finalScore = scoreEntry?.finalScore ?? score;
   ctx.font = "bold 28px system-ui";
   ctx.fillStyle = "#ffd0e8";
-  ctx.fillText(`Final score: ${finalScore.toLocaleString()}`, W / 2, 120);
+  ctx.fillText(`Final score: ${finalScore.toLocaleString()}`, W / 2, 145);
 
   if (scoreEntry?.isHighScore) {
     const t = motionPreference === "full" ? gameplayNow() / 200 : 0;
