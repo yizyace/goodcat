@@ -474,6 +474,7 @@ type ScoreEntryState = {
   finalScore: number;
   isHighScore: boolean;
   submitted: boolean;
+  submittedPosition: number | null;
 };
 let scoreEntry: ScoreEntryState | null = null;
 let scoreEntryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1365,6 +1366,7 @@ function updateScoreEntry(): void {
   } else {
     // After submission, ENTER returns to mode-select for a fresh game.
     if (consumeJust("enter") || consumeJust(" ") || consumeJust("escape")) {
+      clearScorePlacementFeedback();
       clearCompletedGameMessage();
       scoreEntry = null;
       resetCurrentLiveScore();
@@ -1874,6 +1876,7 @@ function beginScoreEntry(): void {
     finalScore: score,
     isHighScore: score > topScoreFor(mode),
     submitted: false,
+    submittedPosition: null,
   };
   // Bring the menu music back for the score-entry screen.
   resumeThemeMusic();
@@ -1890,21 +1893,43 @@ function rotateLetter(c: string, delta: number): string {
 
 function submitScore(): void {
   if (!scoreEntry || scoreEntry.submitted) return;
+  // Discard any prior score-entry result before saving this game's score.
+  clearScorePlacementFeedback();
   const sb = loadScoreboard();
   const list = mode === 1 ? sb.p1 : sb.p2;
   const now = new Date();
   const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  list.push({
+  const submittedEntry: ScoreboardEntry = {
     name: scoreEntry.letters.join(""),
     score: scoreEntry.finalScore,
     date,
-  });
+  };
+  list.push(submittedEntry);
   list.sort((a, b) => b.score - a.score);
   if (list.length > SCOREBOARD_LIMIT) list.length = SCOREBOARD_LIMIT;
   if (mode === 1) sb.p1 = list; else sb.p2 = list;
   saveScoreboard(sb);
   saveScoreEntryInitials(scoreEntry.letters);
   scoreEntry.submitted = true;
+  const position = list.indexOf(submittedEntry) + 1;
+  scoreEntry.submittedPosition = position > 0 ? position : null;
+  queueHeaderFeedback(
+    scoreEntry.submittedPosition === null
+      ? "Not in the top ten this time. Well played!"
+      : `You are number ${scoreEntry.submittedPosition}!`,
+    3000,
+  );
+}
+
+function isScorePlacementMessage(text: string): boolean {
+  return text === "Not in the top ten this time. Well played!" || /^You are number \d+!$/.test(text);
+}
+function clearScorePlacementFeedback(): void {
+  queuedHeaderFeedback = queuedHeaderFeedback.filter((message) => !isScorePlacementMessage(message.text));
+  if (!shownHeaderMessage || !isScorePlacementMessage(shownHeaderMessage.text)) return;
+  shownHeaderMessage = null;
+  headerFeedback = "";
+  headerFeedbackUntil = 0;
 }
 
 function applyLevelMode(): void {
