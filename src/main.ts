@@ -731,7 +731,8 @@ window.addEventListener("keydown", (e) => {
     if (GAME_KEYS.has(k)) e.preventDefault();
     return;
   }
-  if (pauseController.confirmingRestart || pauseController.confirmingReturnToTitle || (pauseController.paused && (k === "r" || k === "t" || k === "escape") && !(state === "intermission" && k === "escape"))) { pauseController.handleKeyDown(e); return; }
+  if (state === "intermission" && k === "escape") pauseController.reset();
+  if (pauseController.confirmingRestart || pauseController.confirmingReturnToTitle || (pauseController.paused && (k === "r" || k === "t" || k === "escape"))) { pauseController.handleKeyDown(e); return; }
   if (state === "playing") pauseController.handleKeyDown(e);
   if (pauseController.countdown !== null) { keys.delete(k); justPressed.delete(k); return; }
   if (!keys.has(k)) justPressed.add(k);
