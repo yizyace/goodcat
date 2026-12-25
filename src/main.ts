@@ -2565,7 +2565,10 @@ function renderCharSelect(): void {
     ctx.translate(x + cardW / 2, cardY + cardH / 2 + 30);
     ctx.scale(2.4, 2.4);
     if (taken) ctx.globalAlpha = 0.35;
-    drawHeroBody(selected && !taken ? getCapeColour(c, capeIndex) : c, 1);
+    const bodyCharacter = taken && mode === 2 && p1CapeIndex !== 0
+      ? getCapeColour(c, p1CapeIndex)
+      : selected && !taken ? getCapeColour(c, capeIndex) : c;
+    drawHeroBody(bodyCharacter, 1);
     const shownPlayer = mode === 2 && taken ? 1 : charSelectingPlayer === 0 ? 1 : 2;
     drawHeroHat(ctx, c, shownPlayer === 1 ? p1HatIndex : p2HatIndex, 0, 0, 1);
     ctx.globalAlpha = 1;
