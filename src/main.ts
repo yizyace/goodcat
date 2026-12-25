@@ -342,6 +342,16 @@ function queueHeaderFeedback(text: string, duration: number, look: HeaderMessage
       (shownHeaderMessage?.text === text || queuedHeaderFeedback.some((message) => message.text === text))) return;
   queuedHeaderFeedback.push({ text, duration, look });
 }
+/** Queue one announcement for each complete hundred crossed by a rescue operation. */
+function recordLifetimeRescues(amount: number): void {
+  const before = readLifetimeRescues(safeLifetimeRescueStorage());
+  const after = addLifetimeRescues(amount, safeLifetimeRescueStorage());
+  const firstMilestone = Math.floor(before / 100) + 1;
+  const lastMilestone = Math.floor(after / 100);
+  for (let milestone = firstMilestone; milestone <= lastMilestone; milestone++) {
+    queueHeaderFeedback(`${milestone * 100} kittens are home!`, 4000);
+  }
+}
 /** Settings answer at once. A message they interrupt comes back for the rest of its time. */
 function showSettingFeedback(text: string, duration: number): void {
   const now = performance.now();
@@ -1108,7 +1118,7 @@ function awardPoints(amount: number, atX: number, atY: number): void {
 function catchKitten(k: Kitten): void {
   if (k.saved) return;
   k.saved = true;
-  addLifetimeRescues(1, safeLifetimeRescueStorage());
+  recordLifetimeRescues(1);
   const now = gameplayNow();
   showFirstKittenSticker();
   awardPoints(pointsForKitten(k, now), k.x, k.y);
@@ -1158,7 +1168,7 @@ function activatePower(p: Hero): void {
     p.activePower = { kind: "moonlight", endsAt: now + GAMEPLAY_TIMING.moonlightDurationMs };
     playOneShot(sparksPowerupUrl);
     const rescued = rescueKittensInRadius(p, kittens);
-    if (rescued.length) addLifetimeRescues(rescued.length, safeLifetimeRescueStorage());
+    if (rescued.length) recordLifetimeRescues(rescued.length);
     for (const k of rescued) {
       const kitten = k as Kitten;
       showFirstKittenSticker();
