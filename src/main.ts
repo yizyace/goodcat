@@ -359,6 +359,13 @@ function clearCompletedGameMessage(): void {
   headerFeedback = "";
   headerFeedbackUntil = 0;
 }
+function clearBossReminderFeedback(): void {
+  queuedHeaderFeedback = queuedHeaderFeedback.filter((message) => !message.text.startsWith("Now catch "));
+  if (!shownHeaderMessage?.text.startsWith("Now catch ")) return;
+  shownHeaderMessage = null;
+  headerFeedback = "";
+  headerFeedbackUntil = 0;
+}
 /** Pictures and stickers wait for their turn. */
 function queueHeaderFeedback(text: string, duration: number, look: HeaderMessage["look"] = {}): void {
   if (text === "Picture saved to this device" &&
@@ -439,6 +446,7 @@ let level = 1;
 let isNight = false;
 let levelBannerUntil = 0;
 let boss: Boss | null = null;
+let bossReminderQueued = false;
 let bossSpeech: BossSpeechState = createBossSpeechState();
 const BOSS_RADIUS = 26;
 const BOSS_BASE_SPEED = 2.4;
@@ -1067,6 +1075,7 @@ function moveWithCollision(
 }
 
 function startGame(restartPaused = false): void {
+  clearBossReminderFeedback();
   cancelPendingScoreEntry();
   lastRescuedKittenName = null;
   pauseView.clear();
@@ -1123,6 +1132,7 @@ function startGame(restartPaused = false): void {
   spawnKittens();
   // Day = Mr. Puppypaws, Night = the Cat Burglar — every level has a boss.
   boss = makeBoss(isNight ? "burglar" : "puppy");
+  bossReminderQueued = false;
   bossSpeech = createBossSpeechState();
   // Theme song is for the menus; gameplay has its own ambient sounds.
   pauseThemeMusic();
@@ -1200,7 +1210,18 @@ function catchKitten(k: Kitten): void {
   awardPoints(pointsForKitten(k, now), k.x, k.y);
   rescueChime();
   emitRescueBurst(k.x, k.y);
+  queueBossReminderAfterFinalRescue();
   checkLevelComplete();
+}
+
+function queueBossReminderAfterFinalRescue(): void {
+  if (bossReminderQueued || !boss || boss.caught || !kittens.every((kitten) => kitten.saved)) return;
+  bossReminderQueued = true;
+  queuedHeaderFeedback.unshift({
+    text: `Now catch ${boss.kind === "puppy" ? "Mr. Puppypaws" : "the Cat Burglar"}!`,
+    duration: 3000,
+    look: {},
+  });
 }
 
 function showFirstKittenSticker(): void {
@@ -1257,7 +1278,10 @@ function activatePower(p: Hero): void {
       rescueChime();
       emitRescueBurst(kitten.x, kitten.y);
     }
-    if (rescued.length) checkLevelComplete();
+    if (rescued.length) {
+      queueBossReminderAfterFinalRescue();
+      checkLevelComplete();
+    }
     return;
   }
   switch (p.character.id) {
@@ -1428,6 +1452,7 @@ function safeTitleTipStorage(): Pick<Storage, "getItem" | "setItem"> | null {
 }
 
 function enterModeSelect(): void {
+  clearBossReminderFeedback();
   currentTitleTip = getTitleTip(safeTitleTipStorage());
   titleVisibleAt = performance.now();
   state = "mode-select";
@@ -1975,6 +2000,7 @@ function advanceLevel(): void {
   spawnKittens();
   // Day = Mr. Puppypaws, Night = the Cat Burglar.
   boss = makeBoss(isNight ? "burglar" : "puppy");
+  bossReminderQueued = false;
   bossSpeech = createBossSpeechState();
   // Make sure transient gameplay state is fully reset for the new level.
   for (const p of players) endPower(p);
@@ -2145,6 +2171,7 @@ function tryHitBoss(x: number, y: number, sourceRadius: number): boolean {
   boss.hitsTaken++;
   if (boss.hitsTaken >= BOSS_HITS_TO_CATCH) {
     boss.caught = true;
+    clearBossReminderFeedback();
     awardPoints(pointsForBoss(boss, now), boss.x, boss.y);
     emitBossCaughtBurst(boss.x, boss.y);
     rescueChime();
